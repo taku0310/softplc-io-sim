@@ -255,3 +255,12 @@ OIPから見た向きで割り付ける。各領域はアドレス0から始ま�
 
 - 本番のIOリスト：後日ユーザーから受け取る。それまでは`sample.yaml`で開発する
 - NX502のForward Openの実パラメータ（Configデータ長、T→OがMulticastかPoint-to-Pointか、RPI）：キャプチャをもらうまでは、EDSの既定値で作る
+
+## 9. 実装での変更点
+
+実装の段階で、本文から次の点を変えた。本文の記述は当初の設計として残す。
+
+- adapter の設定ファイルは `adapter.json` ではなく `adapter.conf`（`key=value` の行形式）。C 側で JSON パーサを持たないため
+- 生成ツールは `tools/generate` ではなく `tools/vrio_gen`（`python -m vrio_gen`）。テスト用スキャナは `tools/scanner` ではなく `tools/vrio_scanner`。Python パッケージ名として import できるようにするため
+- macvlan ネットワークにゲートウェイ（`VRIO_GATEWAY`、既定 192.168.250.254）を明示する。Docker の IPAM がサブネット先頭（192.168.250.1）をゲートウェイとして予約するのを防ぐため。実際のルータは不要
+- service は adapter のハートビートを監視し、1 秒止まると PLC 出力（Discrete Input）を全 0 にし、3 秒止まると終了する（再起動ポリシーで adapter の新しいネットワーク名前空間と共有メモリに付け直す）。service は起動時に共有メモリの入力値を読み込み、再起動しても PLC 入力を保つ
