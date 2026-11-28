@@ -1,3 +1,11 @@
+from pathlib import Path
+
+import pytest
+
+from vrio_service.iostate import IoState
+
+CSV = Path(__file__).parents[2] / "generated" / "eic202-line1" / "modbus_map.csv"
+
 FIXED = 4  # S_ESTOP_OK: fixed=1
 
 
@@ -62,3 +70,41 @@ def test_poll_outputs_reports_changes(env):
     assert state.poll_outputs() is False
     bits = state.output_bits()
     assert len(bits) == 64 and bits[0] and bits[7] and not bits[1]
+
+
+def test_seeded_from_shm_on_start(env):
+    """Review Focus 3: a restarted service keeps the inputs the adapter is sending."""
+    _, shm, state = env
+    state.set_modbus_input(10, True)
+    state.set_override(0, True, True)
+    state.set_modbus_input(FIXED, False)
+    again = IoState(shm, CSV)
+    assert shm.read_in()[1] & 0x04
+    assert again.modbus_input_bits()[10]
+    assert again.overrides() == {}
+    assert again.modbus_input_bits()[0]  # effective value of the old override
+    assert shm.read_in()[0] & 0x10  # fixed still forced
+
+
+def test_seed_falls_back_to_zero_when_shm_unreadable(env, monkeypatch):
+    _, shm, _ = env
+    shm.write_in(b"\xff" * 10)
+
+    def boom():
+        raise RuntimeError("mid-write")
+    monkeypatch.setattr(shm, "read_in", boom)
+    state = IoState(shm, CSV)
+    assert not any(b for i, b in enumerate(state.modbus_input_bits()) if i != FIXED)
+
+
+def test_batch_set_writes_shm_once(env, monkeypatch):
+    _, shm, state = env
+    writes = []
+    real = shm.write_in
+    monkeypatch.setattr(shm, "write_in", lambda d: (writes.append(d), real(d)))
+    state.set_modbus_inputs(8, [True, False, True])
+    assert len(writes) == 1
+    assert writes[0][1] & 0x05 == 0x05
+    with pytest.raises(IndexError):
+        state.set_modbus_inputs(78, [True, True, True])
+    assert len(writes) == 1

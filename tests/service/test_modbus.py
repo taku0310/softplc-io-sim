@@ -139,3 +139,16 @@ async def test_poll_loop_survives_stuck_out_seq(env, client, caplog):
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+async def test_fc15_writes_shared_memory_once(env, client, monkeypatch):
+    _, shm, _ = env
+    writes = []
+    real = shm.write_in
+    monkeypatch.setattr(shm, "write_in", lambda d: (writes.append(d), real(d)))
+    r = await client.write_coils(8, [True, True, False, True], device_id=1)
+    assert not r.isError()
+    assert len(writes) == 1
+    assert shm.read_in()[1] & 0x0F == 0x0B
+    r = await client.read_coils(8, count=4, device_id=1)
+    assert r.bits[:4] == [True, True, False, True]

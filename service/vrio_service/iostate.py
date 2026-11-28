@@ -42,7 +42,12 @@ class IoState:
         self._n_out = shm.out_size * 8
         self._fixed = _read_fixed(Path(signals_csv), self._n_in)
         self._signals = _read_signals(Path(signals_csv))
-        self._modbus = [False] * self._n_in
+        # Seed from what the adapter is sending now, so a service restart keeps the
+        # PLC inputs at their last values (Review Focus 3). Overrides start empty.
+        try:
+            self._modbus = _unpack(shm.read_in())[:self._n_in]
+        except RuntimeError:
+            self._modbus = [False] * self._n_in
         self._overrides: dict[int, bool] = {}
         try:
             self._out = _unpack(shm.read_out())
@@ -69,6 +74,15 @@ class IoState:
     def set_modbus_input(self, addr: int, value: bool) -> None:
         self._check(addr)
         self._modbus[addr] = bool(value)
+        self._compose_inputs()
+
+    def set_modbus_inputs(self, addr: int, values) -> None:
+        """Set consecutive bits from addr, then write shared memory once (Modbus FC15)."""
+        values = [bool(v) for v in values]
+        if values:
+            self._check(addr)
+            self._check(addr + len(values) - 1)
+        self._modbus[addr:addr + len(values)] = values
         self._compose_inputs()
 
     def set_override(self, addr: int, enabled: bool, value: bool = False) -> None:

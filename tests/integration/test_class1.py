@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import threading
 import time
 
 import pytest
@@ -180,14 +181,37 @@ def test_service_restart_keeps_connection(owner, measure):
     """Review Focus 3: restarting the service does not disturb the class 1 connection."""
     if shutil.which("docker") is None:
         pytest.skip("docker CLI not available on this host")
+    # an input set before the restart must keep its value throughout (no drop to 0)
+    m = Modbus()
+    try:
+        m.write_coil(10, True)
+    finally:
+        m.close()
+    owner.wait_input(lambda d: d[1] & 0x04, 0.1)
     before = panel_status()
     owner.io.reset_stats()
     t0 = time.monotonic()
     n0 = owner.io.rx_count
-    subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "restart", "service"],
-                   check=True, capture_output=True, timeout=60)
-    st, _ = wait_until(lambda: _try_status(), 30.0, 0.2, "panel back after restart")
-    time.sleep(0.5)
+    lost = []
+    stop = threading.Event()
+
+    def watch_input():
+        while not stop.is_set():
+            d = owner.latest_input()
+            if not d[1] & 0x04:
+                lost.append(time.monotonic() - t0)
+            time.sleep(0.002)
+    watcher = threading.Thread(target=watch_input, daemon=True)
+    watcher.start()
+    try:
+        subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "restart", "service"],
+                       check=True, capture_output=True, timeout=60)
+        st, _ = wait_until(lambda: _try_status(), 30.0, 0.2, "panel back after restart")
+        time.sleep(0.5)
+    finally:
+        stop.set()
+        watcher.join()
+    assert not lost, f"T->O byte1 bit2 dropped during the restart (at {lost[0]:.3f} s)"
     elapsed = time.monotonic() - t0
     rx = owner.io.rx_count - n0
     age = time.monotonic() - owner.io.last_rx
@@ -202,9 +226,13 @@ def test_service_restart_keeps_connection(owner, measure):
     assert st["timeout_count"] == before["timeout_count"]
     assert st["conn_state_label"] == "run" and st["io_conn_count"] == 1
     assert st["forward_open_count"] == before["forward_open_count"]
-    # the new service instance drives the T->O data
+    # the new service instance drives the T->O data and reports the kept coil
     m = Modbus()
     try:
+        r = m.client.read_coils(10, count=1, device_id=1)
+        assert not r.isError() and r.bits[0] is True, "coil 10 not kept across restart"
+        m.write_coil(10, False)
+        owner.wait_input(lambda d: not d[1] & 0x04, 0.1)
         m.write_coil(10, True)
         owner.wait_input(lambda d: d[1] & 0x04, 0.1)
         m.write_coil(10, False)

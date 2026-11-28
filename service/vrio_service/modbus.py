@@ -46,8 +46,7 @@ class IoContext:
             return ExcCodes.ILLEGAL_FUNCTION
         if address < 0 or address + len(values) > len(self._state.modbus_input_bits()):
             return ExcCodes.ILLEGAL_ADDRESS  # checked up front: no partial writes
-        for i, v in enumerate(values):
-            self._state.set_modbus_input(address + i, bool(v))
+        self._state.set_modbus_inputs(address, values)  # one shared-memory write
         return None
 
 
