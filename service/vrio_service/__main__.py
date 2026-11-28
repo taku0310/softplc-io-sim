@@ -5,16 +5,20 @@ import argparse
 import asyncio
 import logging
 import sys
+import time
 from pathlib import Path
 
 from .iostate import IoState
 from .modbus import run_modbus
 from .panel import run_panel
 from .shm import SharedIo
+from .watchdog import AdapterLost, Watchdog
 
 log = logging.getLogger("vrio_service")
 POLL_S = 0.005
 HEARTBEAT_S = 0.1
+WARN_EVERY_S = 5.0
+EXIT_ADAPTER_LOST = 3
 
 
 def read_conf(path: Path) -> dict[str, str]:
@@ -36,15 +40,29 @@ def parse_args(argv) -> argparse.Namespace:
     p.add_argument("--modbus-port", type=int, default=502)
     p.add_argument("--panel-host", default="0.0.0.0")
     p.add_argument("--panel-port", type=int, default=8080)
+    p.add_argument("--adapter-timeout", type=float, default=3.0,
+                   help="exit (for the restart policy) when adapter_heartbeat is unchanged "
+                        "this many seconds (default 3.0)")
     return p.parse_args(argv)
 
 
-async def poll_loop(state: IoState) -> None:
+async def poll_loop(state: IoState, clock=time.monotonic) -> None:
+    failing_since: float | None = None
+    last_warn = 0.0
     while True:
         try:
             state.poll_outputs()
+            if failing_since is not None:
+                log.info("shared memory read recovered after %.1f s", clock() - failing_since)
+                failing_since = None
         except RuntimeError as e:  # e.g. adapter died mid-write: keep last outputs, keep serving
-            log.warning("shared memory read failed, keeping last outputs: %s", e)
+            now = clock()
+            if failing_since is None:
+                failing_since = last_warn = now
+                log.warning("shared memory read failed, keeping last outputs: %s", e)
+            elif now - last_warn >= WARN_EVERY_S:
+                last_warn = now
+                log.warning("shared memory read still failing (%.0f s): %s", now - failing_since, e)
         await asyncio.sleep(POLL_S)
 
 
@@ -67,6 +85,7 @@ async def main(argv=None) -> None:
         run_panel(state, shm, args.panel_host, args.panel_port),
         poll_loop(state),
         heartbeat_loop(shm),
+        Watchdog(shm, state, args.adapter_timeout).run(),
     ]
     try:
         async with asyncio.TaskGroup() as tg:
@@ -76,8 +95,21 @@ async def main(argv=None) -> None:
         shm.close()
 
 
-if __name__ == "__main__":
+def run(argv=None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
-        asyncio.run(main(sys.argv[1:]))
-    except KeyboardInterrupt:
+        asyncio.run(main(argv))
+    except KeyboardInterrupt:  # SIGINT (also the container's STOPSIGNAL)
         pass
+    except ExceptionGroup as eg:  # from the TaskGroup in main()
+        lost, rest = eg.split(AdapterLost)
+        if lost is None or rest is not None:
+            raise
+        log.error("%s; exiting so the restart policy reattaches to the adapter",
+                  lost.exceptions[0])
+        return EXIT_ADAPTER_LOST
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run(sys.argv[1:]))

@@ -131,6 +131,10 @@ class SharedIo(_Map):
         vals = self._seq_read(OFF_STATUS_SEQ, lambda: struct.unpack_from(_STATUS_FMT, self.m, OFF_STATUS))
         return Status(*vals, adapter_heartbeat=self._u32(OFF_ADAPTER_HB))
 
+    def adapter_heartbeat(self) -> int:
+        """adapter_heartbeat alone (outside the status seqlock, never blocks)."""
+        return self._u32(OFF_ADAPTER_HB)
+
     def bump_service_heartbeat(self) -> None:
         self._put_u32(OFF_SERVICE_HB, self._u32(OFF_SERVICE_HB) + 1)
 

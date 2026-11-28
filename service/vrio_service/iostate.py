@@ -49,6 +49,7 @@ class IoState:
         except RuntimeError:
             self._modbus = [False] * self._n_in
         self._overrides: dict[int, bool] = {}
+        self._outputs_valid = True  # False while the adapter heartbeat is stale
         try:
             self._out = _unpack(shm.read_out())
         except RuntimeError:  # adapter mid-write/dead: start with outputs off
@@ -104,7 +105,13 @@ class IoState:
         return _unpack(self._shm.read_in())
 
     def output_bits(self) -> list[bool]:
+        """PLC outputs as last read; all OFF while the adapter is not alive."""
+        if not self._outputs_valid:
+            return [False] * self._n_out
         return list(self._out)
+
+    def set_outputs_valid(self, valid: bool) -> None:
+        self._outputs_valid = bool(valid)
 
     def modbus_input_bits(self) -> list[bool]:
         """Values as last written via Modbus (what a coil read returns)."""
