@@ -1,19 +1,27 @@
 # Virtual Remote IO
 
-OMRON NX-EIC202（EtherNet/IP アダプタ）を、ソフトウェアで置き換えるエミュレータ。実機の Remote IO がなくても、PLC（NX502）のシーケンスとインターロックを Open Industry Project（OIP）上で確認できる。
+OMRON NX-EIC202（EtherNet/IP アダプタ）を、ソフトウェアで置き換えるエミュレータ。実機の Remote IO がなくても、Soft PLCのシーケンスとインターロックを Open Industry Project（OIP）上で確認できる。
+
+Soft PLC は、仮想Remote IO と同じ Linux PC 上のコンテナで動いている前提。
 
 ## 構成
 
 ```
-NX502 ──EtherNet/IP (TCP 44818 / UDP 2222)──▶ [adapter: C / OpENer]
-                                                   │ 共有メモリ (seqlock)
-OIP (Windows PC) ──Modbus TCP 502──────────▶ [service: Python]
-ブラウザ ─────────HTTP 8080─────────────────▶   └ パネル
+Linux PC (Docker)
+ ├ [Soft PLC コンテナ] ──EtherNet/IP (TCP 44818 / UDP 2222)──▶ [adapter: C / OpENer]
+ │        ▲                                                          │ 共有メモリ (seqlock)
+ │        │ CIP Message                                              ▼
+ │        │                                        OIP ──Modbus TCP 502──▶ [service: Python]
+ │        │                                   ブラウザ ──HTTP 8080──────▶   └ パネル
+ └ macvlan ネットワーク vrio_net（親 NIC = VRIO_PARENT_IF）
+          │
+   192.168.250.0/24 の物理ネットワーク ── Windows PC（OIP・ブラウザ）、実機の NX-EIC202（実機モード時）
 ```
 
 - adapter：OpENer を使った EtherNet/IP アダプタ（NX-EIC202 相当）。イメージは 1 つで全デバイスに使う
 - service：adapter と共有メモリでつながる Python サービス。Modbus TCP サーバとパネルを持つ。adapter と同じネットワーク名前空間で動くので、Modbus 502 とパネル 8080 も同じ IP で受ける
 - 既定の IP は 192.168.250.1（macvlan）
+- Soft PLC のコンテナも、同じ macvlan ネットワーク `vrio_net` に入れる。同じ macvlan ネットワーク上のコンテナ同士は直接通信できる。Linux PC 本体（ホスト）からは macvlan のコンテナに届かないので、Soft PLC を `network_mode: host` や bridge で動かすと仮想Remote IO に届かない（「Soft PLC コンテナのネットワーク」の節）
 
 仕様は `docs/superpowers/specs/2026-11-28-virtual-remote-io-design.md`、共有メモリの配置は `docs/shm-layout.md` を参照。
 
@@ -23,9 +31,39 @@ OIP (Windows PC) ──Modbus TCP 502──────────▶ [service:
 git submodule update --init          # OpENer (adapter/third_party/OpENer)
 pip install -e '.[dev]'              # IOリスト生成ツールとテスト用
 cp .env.example .env                 # VRIO_PARENT_IF などを環境に合わせて編集
+scripts/create-network.sh            # macvlan ネットワーク vrio_net を作る（初回だけ。2 回目以降は何もしない）
 ```
 
+macvlan ネットワークは compose の外で 1 回だけ作る。Soft PLC のコンテナと仮想Remote IO が同じネットワークに入るためと、仮想Remote IO を止めても（実機モード）Soft PLC がネットワークを使い続けられるようにするため。
+
 `.env` の `VRIO_GATEWAY`（既定 192.168.250.254）は Docker の IPAM に登録するだけのアドレスで、ルータは要らない。指定しないと Docker がサブネット先頭の 192.168.250.1 をゲートウェイ用に予約して、仮想Remote IO が起動できないことがある。閉じたネットワーク内で使われていないアドレスを選ぶ。
+
+Soft PLC 用にすでに macvlan ネットワークがある場合は、新しく作らずに `.env` の `VRIO_NETWORK` をそのネットワーク名にする（`docker network ls` で確認）。仮想Remote IO はそのネットワークに入る。
+
+## Soft PLC コンテナのネットワーク
+
+Soft PLC のコンテナを `vrio_net` に入れる。IP は実機構成と同じものを固定で付ける（PLC の設定は変えない）。Soft PLC の compose ファイルの例：
+
+```yaml
+services:
+  softplc:
+    # ……既存の設定……
+    networks:
+      vrio_net:
+        ipv4_address: 192.168.250.10   # 実機構成での PLC の IP に合わせる
+networks:
+  vrio_net:
+    external: true
+    name: vrio_net                     # .env の VRIO_NETWORK と同じ名前
+```
+
+| Soft PLC コンテナのネットワーク | 仮想Remote IO と通信できるか |
+|---|---|
+| `vrio_net`（同じ macvlan） | できる（推奨） |
+| `network_mode: host` | そのままではできない。ホスト側に macvlan のサブインタフェースを作れば届く（`docs/switching.md` の補足） |
+| Docker の bridge | できない。`vrio_net` に移す |
+
+同じ macvlan に入れておけば、実機モードでも Soft PLC は物理ネットワーク上の実機 NX-EIC202 に同じ IP で届く。
 
 ## IOリストの書き方
 
@@ -35,10 +73,10 @@ cp .env.example .env                 # VRIO_PARENT_IF などを環境に合わ�
 device:
   name: eic202-line1
   ip: 192.168.250.1
-inputs:     # PLC入力（NX502が読む。T→O、10バイト）
+inputs:     # PLC入力（Soft PLCが読む。T→O、10バイト）
   - {byte: 0, bit: 0, name: S_WORK_PRESENT, desc: "ワーク在荷"}
   - {byte: 0, bit: 4, name: S_ESTOP_OK, desc: "非常停止解除", fixed: 1}   # fixed は固定値
-outputs:    # PLC出力（NX502が書く。O→T、8バイト）
+outputs:    # PLC出力（Soft PLCが書く。O→T、8バイト）
   - {byte: 0, bit: 0, name: Y_CONV_RUN, desc: "コンベア運転"}
 ```
 
@@ -106,11 +144,11 @@ scripts/itest.sh          # 統合テスト（Docker が必要。イメージの
 
 ## 既知の制約・確認事項
 
-統合テストで確認した動作。実機 NX502 では未確認の部分がある。
+統合テストで確認した動作。実際の Soft PLC では未確認の部分がある。
 
-- Exclusive Owner がタイムアウトした後、adapter を再起動するまで、OpENer は新しいオーナーを同じ接続元（同じ NX502）からしか受け付けない。別の機器をオーナーにするには `docker compose restart` で adapter と service を両方再起動する（adapter だけを再起動しないこと。service は adapter のネットワーク名前空間と共有メモリを使うので、adapter だけ再起動すると service が古い方に取り残される。その場合も service は adapter のハートビートが 3 秒止まると自分で終了し、再起動ポリシーで付け直されるが、その間 Modbus とパネルは使えない）
+- Exclusive Owner がタイムアウトした後、adapter を再起動するまで、OpENer は新しいオーナーを同じ接続元（同じ Soft PLC）からしか受け付けない。別の機器をオーナーにするには `docker compose restart` で adapter と service を両方再起動する（adapter だけを再起動しないこと。service は adapter のネットワーク名前空間と共有メモリを使うので、adapter だけ再起動すると service が古い方に取り残される。その場合も service は adapter のハートビートが 3 秒止まると自分で終了し、再起動ポリシーで付け直されるが、その間 Modbus とパネルは使えない）
 - Exclusive Owner がタイムアウトすると、OpENer は Input Only / Listen Only の接続も閉じる
-- ハートビート接続（Input Only / Listen Only）の O→T データは 2 バイト（Run/Idle ヘッダなし）を想定している。NX502 の挙動が違う場合は Wireshark でキャプチャし、報告してほしい
+- ハートビート接続（Input Only / Listen Only）の O→T データは 2 バイト（Run/Idle ヘッダなし）を想定している。Soft PLC の挙動が違う場合は Wireshark でキャプチャし、報告してほしい
 - 実機との切り替え直後は ARP キャッシュの古い MAC が残ることがある（`docs/switching.md`）
-- Linux PC 自身は、ホスト側にサブインタフェースを作らないと macvlan の IP に届かない（`docs/switching.md`）
+- Linux PC 本体（ホスト）は、ホスト側にサブインタフェースを作らないと macvlan の IP に届かない（`docs/switching.md`）。同じ macvlan ネットワーク上のコンテナ（Soft PLC）からは届く
 - パネルに認証はない（閉じたネットワークの前提）

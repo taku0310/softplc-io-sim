@@ -132,17 +132,13 @@ def emit_compose(devices: list[Device]) -> str:
             f"      - {csvm}",
         ]
     L += [
+        # The macvlan network is created once outside compose (scripts/create-network.sh),
+        # so the Soft PLC container can join the same network and keep it while the
+        # virtual Remote IO is down (real Remote IO mode).
         "networks:",
         "  vrio_net:",
-        "    driver: macvlan",
-        "    driver_opts:",
-        '      parent: "${VRIO_PARENT_IF}"',
-        "    ipam:",
-        "      config:",
-        '        - subnet: "${VRIO_SUBNET:-192.168.250.0/24}"',
-        # IPAM bookkeeping only: without it docker may reserve the subnet's first
-        # address (= the usual device IP) as gateway and refuse ipv4_address.
-        '          gateway: "${VRIO_GATEWAY:-192.168.250.254}"',
+        "    external: true",
+        '    name: "${VRIO_NETWORK:-vrio_net}"',
     ]
     return "\n".join(L) + "\n"
 

@@ -33,10 +33,5 @@ services:
       - ./eic202-line1/modbus_map.csv:/etc/vrio/modbus_map.csv:ro
 networks:
   vrio_net:
-    driver: macvlan
-    driver_opts:
-      parent: "${VRIO_PARENT_IF}"
-    ipam:
-      config:
-        - subnet: "${VRIO_SUBNET:-192.168.250.0/24}"
-          gateway: "${VRIO_GATEWAY:-192.168.250.254}"
+    external: true
+    name: "${VRIO_NETWORK:-vrio_net}"
