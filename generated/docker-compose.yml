@@ -24,7 +24,9 @@ services:
     network_mode: service:eic202-line1-adapter
     ipc: service:eic202-line1-adapter
     depends_on:
-      - eic202-line1-adapter
+      eic202-line1-adapter:
+        condition: service_started
+        restart: true
     command: python -m vrio_service --conf /etc/vrio/adapter.conf --csv /etc/vrio/modbus_map.csv
     volumes:
       - ./eic202-line1/adapter.conf:/etc/vrio/adapter.conf:ro
@@ -37,3 +39,4 @@ networks:
     ipam:
       config:
         - subnet: "${VRIO_SUBNET:-192.168.250.0/24}"
+          gateway: "${VRIO_GATEWAY:-192.168.250.254}"

@@ -25,6 +25,8 @@ pip install -e '.[dev]'              # IOリスト生成ツールとテスト用
 cp .env.example .env                 # VRIO_PARENT_IF などを環境に合わせて編集
 ```
 
+`.env` の `VRIO_GATEWAY`（既定 192.168.250.254）は Docker の IPAM に登録するだけのアドレスで、ルータは要らない。指定しないと Docker がサブネット先頭の 192.168.250.1 をゲートウェイ用に予約して、仮想Remote IO が起動できないことがある。閉じたネットワーク内で使われていないアドレスを選ぶ。
+
 ## IOリストの書き方
 
 `io_list/*.yaml` に 1 デバイス 1 ファイルで書く（例：`io_list/sample.yaml`）。

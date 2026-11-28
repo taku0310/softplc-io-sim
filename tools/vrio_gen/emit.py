@@ -118,7 +118,9 @@ def emit_compose(devices: list[Device]) -> str:
             f"    network_mode: service:{a}",
             f"    ipc: service:{a}",
             "    depends_on:",
-            f"      - {a}",
+            f"      {a}:",
+            "        condition: service_started",
+            "        restart: true",
             "    command: python -m vrio_service --conf /etc/vrio/adapter.conf"
             " --csv /etc/vrio/modbus_map.csv",
             "    volumes:",
@@ -134,6 +136,9 @@ def emit_compose(devices: list[Device]) -> str:
         "    ipam:",
         "      config:",
         '        - subnet: "${VRIO_SUBNET:-192.168.250.0/24}"',
+        # IPAM bookkeeping only: without it docker may reserve the subnet's first
+        # address (= the usual device IP) as gateway and refuse ipv4_address.
+        '          gateway: "${VRIO_GATEWAY:-192.168.250.254}"',
     ]
     return "\n".join(L) + "\n"
 

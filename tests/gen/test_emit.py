@@ -95,10 +95,16 @@ def test_compose_per_device():
         )
         assert a["image"] == "vrio-adapter:latest" and s["image"] == "vrio-service:latest"
         assert a["restart"] == s["restart"] == "unless-stopped"
+        # restarting the adapter (via compose) restarts the service into its new netns/shm
+        assert s["depends_on"] == {
+            f"{d.name}-adapter": {"condition": "service_started", "restart": True}
+        }
     net = c["networks"]["vrio_net"]
     assert net["driver"] == "macvlan"
     assert net["driver_opts"]["parent"] == "${VRIO_PARENT_IF}"
     assert net["ipam"]["config"][0]["subnet"] == "${VRIO_SUBNET:-192.168.250.0/24}"
+    # explicit gateway so docker does not reserve .1 (the device IP) for itself
+    assert net["ipam"]["config"][0]["gateway"] == "${VRIO_GATEWAY:-192.168.250.254}"
 
 
 def test_generate_paths_and_determinism(tmp_path):
@@ -133,3 +139,9 @@ def test_check_detects_stale(tmp_path):
     r = run_cli("--check", cwd=tmp_path)
     assert r.returncode == 1
     assert "adapter.conf" in r.stdout + r.stderr
+
+
+def test_committed_generated_is_current():
+    """NFR-08: generated/ in the repository matches io_list/."""
+    r = run_cli("--check", cwd=ROOT)
+    assert r.returncode == 0, r.stdout + r.stderr
