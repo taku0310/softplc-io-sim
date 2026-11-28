@@ -1,0 +1,15 @@
+device:
+  name: eic202-line1
+  ip: 192.168.250.1
+inputs:
+  - {byte: 0, bit: 0, name: S_WORK_PRESENT, desc: "ワーク在荷"}
+  - {byte: 0, bit: 1, name: S_WORK_STOPPER, desc: "ストッパ位置検出"}
+  - {byte: 0, bit: 2, name: S_CYL_UP, desc: "シリンダ上限"}
+  - {byte: 0, bit: 3, name: S_CYL_DOWN, desc: "シリンダ下限"}
+  - {byte: 0, bit: 4, name: S_ESTOP_OK, desc: "非常停止解除", fixed: 1}
+  - {byte: 1, bit: 0, name: S_DOOR_CLOSED, desc: "安全ドア閉"}
+outputs:
+  - {byte: 0, bit: 0, name: Y_CONV_RUN, desc: "コンベア運転"}
+  - {byte: 0, bit: 1, name: Y_CYL_DOWN, desc: "シリンダ下降"}
+  - {byte: 0, bit: 2, name: Y_STOPPER, desc: "ストッパ作動"}
+  - {byte: 1, bit: 0, name: Y_LAMP_GREEN, desc: "緑ランプ"}
