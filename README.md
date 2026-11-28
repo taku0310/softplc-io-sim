@@ -1,14 +1,14 @@
 # Virtual Remote IO
 
-OMRON NX-EIC202（EtherNet/IP アダプタ）を、ソフトウェアで置き換えるエミュレータ。実機の Remote IO がなくても、PLC（NX502）のシーケンスとインターロックを Open Industry Project（OIP）上で確認できる。
+OMRON NX-EIC202（EtherNet/IP アダプタ）を、ソフトウェアで置き換えるエミュレータ。実機の Remote IO がなくても、Soft PLCのシーケンスとインターロックを Open Industry Project（OIP）上で確認できる。
 
-NX502 は Soft PLC として、仮想Remote IO と同じ Linux PC 上のコンテナで動いている前提。
+Soft PLC は、仮想Remote IO と同じ Linux PC 上のコンテナで動いている前提。
 
 ## 構成
 
 ```
 Linux PC (Docker)
- ├ [NX502 Soft PLC コンテナ] ──EtherNet/IP (TCP 44818 / UDP 2222)──▶ [adapter: C / OpENer]
+ ├ [Soft PLC コンテナ] ──EtherNet/IP (TCP 44818 / UDP 2222)──▶ [adapter: C / OpENer]
  │        ▲                                                          │ 共有メモリ (seqlock)
  │        │ CIP Message                                              ▼
  │        │                                        OIP ──Modbus TCP 502──▶ [service: Python]
@@ -73,10 +73,10 @@ networks:
 device:
   name: eic202-line1
   ip: 192.168.250.1
-inputs:     # PLC入力（NX502が読む。T→O、10バイト）
+inputs:     # PLC入力（Soft PLCが読む。T→O、10バイト）
   - {byte: 0, bit: 0, name: S_WORK_PRESENT, desc: "ワーク在荷"}
   - {byte: 0, bit: 4, name: S_ESTOP_OK, desc: "非常停止解除", fixed: 1}   # fixed は固定値
-outputs:    # PLC出力（NX502が書く。O→T、8バイト）
+outputs:    # PLC出力（Soft PLCが書く。O→T、8バイト）
   - {byte: 0, bit: 0, name: Y_CONV_RUN, desc: "コンベア運転"}
 ```
 
@@ -144,11 +144,11 @@ scripts/itest.sh          # 統合テスト（Docker が必要。イメージの
 
 ## 既知の制約・確認事項
 
-統合テストで確認した動作。実機 NX502 では未確認の部分がある。
+統合テストで確認した動作。実際の Soft PLC では未確認の部分がある。
 
-- Exclusive Owner がタイムアウトした後、adapter を再起動するまで、OpENer は新しいオーナーを同じ接続元（同じ NX502）からしか受け付けない。別の機器をオーナーにするには `docker compose restart` で adapter と service を両方再起動する（adapter だけを再起動しないこと。service は adapter のネットワーク名前空間と共有メモリを使うので、adapter だけ再起動すると service が古い方に取り残される。その場合も service は adapter のハートビートが 3 秒止まると自分で終了し、再起動ポリシーで付け直されるが、その間 Modbus とパネルは使えない）
+- Exclusive Owner がタイムアウトした後、adapter を再起動するまで、OpENer は新しいオーナーを同じ接続元（同じ Soft PLC）からしか受け付けない。別の機器をオーナーにするには `docker compose restart` で adapter と service を両方再起動する（adapter だけを再起動しないこと。service は adapter のネットワーク名前空間と共有メモリを使うので、adapter だけ再起動すると service が古い方に取り残される。その場合も service は adapter のハートビートが 3 秒止まると自分で終了し、再起動ポリシーで付け直されるが、その間 Modbus とパネルは使えない）
 - Exclusive Owner がタイムアウトすると、OpENer は Input Only / Listen Only の接続も閉じる
-- ハートビート接続（Input Only / Listen Only）の O→T データは 2 バイト（Run/Idle ヘッダなし）を想定している。NX502 の挙動が違う場合は Wireshark でキャプチャし、報告してほしい
+- ハートビート接続（Input Only / Listen Only）の O→T データは 2 バイト（Run/Idle ヘッダなし）を想定している。Soft PLC の挙動が違う場合は Wireshark でキャプチャし、報告してほしい
 - 実機との切り替え直後は ARP キャッシュの古い MAC が残ることがある（`docs/switching.md`）
 - Linux PC 本体（ホスト）は、ホスト側にサブインタフェースを作らないと macvlan の IP に届かない（`docs/switching.md`）。同じ macvlan ネットワーク上のコンテナ（Soft PLC）からは届く
 - パネルに認証はない（閉じたネットワークの前提）

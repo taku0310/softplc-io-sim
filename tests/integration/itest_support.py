@@ -14,7 +14,7 @@ MODBUS_PORT = int(os.environ.get("VRIO_MODBUS_PORT", "502"))
 PANEL_URL = os.environ.get("VRIO_PANEL_URL", f"http://{HOST}:8080").rstrip("/")
 COMPOSE_FILE = os.environ.get("VRIO_COMPOSE_FILE",
                               str(Path(__file__).with_name("docker-compose.test.yml")))
-# One originator identity for the whole run, like a single NX502. OpENer keeps a
+# One originator identity for the whole run, like a single Soft PLC. OpENer keeps a
 # timed-out Exclusive Owner and lets only the same originator replace it.
 PLC_SERIAL = 0x00502001
 OTHER_PLC_SERIAL = 0x00502002

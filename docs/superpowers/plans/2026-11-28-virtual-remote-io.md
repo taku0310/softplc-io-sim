@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** NX502から実機NX-EIC202と区別できないClass1 Adapterを作り、IOをModbus TCPでOIPに公開する。IOリスト（YAML）から設定を生成し、`docker compose up`で起動できるようにする。
+**Goal:** Soft PLCから実機NX-EIC202と区別できないClass1 Adapterを作り、IOをModbus TCPでOIPに公開する。IOリスト（YAML）から設定を生成し、`docker compose up`で起動できるようにする。
 
 **Architecture:** 2つのプロセスを共有メモリでつなぐ。
 - `vrio-adapter`：C。OpENerのPOSIXポートのsample_applicationを自前のアプリに差し替えたもの
@@ -39,7 +39,7 @@
 
 ## Review Focus
 
-1. **NX502が任意長のConfigデータを載せたForward Open**（0、4、400バイト）：すべて受け付けられ、データは捨てられること → Task 8の`test_forward_open_accepts_any_config_length`
+1. **Soft PLCが任意長のConfigデータを載せたForward Open**（0、4、400バイト）：すべて受け付けられ、データは捨てられること → Task 8の`test_forward_open_accepts_any_config_length`
 2. **Exclusive Owner接続中に2本目のExclusive Owner**：2本目は拒否され、1本目は切れないこと → Task 8の`test_second_exclusive_owner_rejected`
 3. **Class1接続中にvrio-serviceが停止・再起動**：接続はタイムアウトせず、入力は最後の値を保つこと → Task 8の`test_service_restart_keeps_connection`
 4. **範囲外アドレスへのModbusアクセス**（Coil 80以上、DI 64以上）：例外コード2（Illegal Data Address）が返り、プロセスは落ちないこと → Task 6の`test_out_of_range_coil_write_is_illegal_address`
@@ -462,16 +462,16 @@ README.md
   - `VRIO_SUBNET=192.168.250.0/24`
   - `VRIO_GATEWAY`（空欄可）
 - [ ] **Step 2:** `docs/switching.md`を書く
-  - 前提：Linux PC（Docker）とWindows PC（OIP）が、NX502と同じ192.168.250.0/24につながっていること
+  - 前提：Linux PC（Docker）とWindows PC（OIP）が、Soft PLCと同じ192.168.250.0/24につながっていること
   - 実機 → シミュレーション
     1. 実機NX-EIC202をネットワークから外す（またはスイッチのポートを無効にする）
     2. Linux PCで`docker compose -f generated/docker-compose.yml --env-file .env up -d`を実行する
-    3. NX502の接続状態を確かめる
+    3. Soft PLCの接続状態を確かめる
     4. OIPのModbus接続先を192.168.250.1:502にする
   - シミュレーション → 実機
     1. `docker compose down`を実行する
     2. 実機をネットワークに戻す
-    3. ARPキャッシュが更新されるまで待つ（NX502とOIPの目安の時間を書く）
+    3. ARPキャッシュが更新されるまで待つ（Soft PLCとOIPの目安の時間を書く）
   - 補足：Linux PC自身からパネルを見たい場合は、ホスト側にmacvlanのサブインタフェースを作る（`ip link add ... type macvlan mode bridge`の手順）
   - 注意：実機と同時に動かすとIPが重複する
 - [ ] **Step 3:** `README.md`を書く

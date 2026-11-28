@@ -1,10 +1,10 @@
 # 実機とシミュレーションの切り替え手順
 
-実機の NX-EIC202 と仮想Remote IO（Docker）を切り替える手順。どちらも IP は 192.168.250.1 を使う。PLC（NX502）は Soft PLC として同じ Linux PC のコンテナで動いており、PLC 側の設定はどちらのモードでも変えない。
+実機の NX-EIC202 と仮想Remote IO（Docker）を切り替える手順。どちらも IP は 192.168.250.1 を使う。Soft PLC は同じ Linux PC のコンテナで動いており、PLC 側の設定はどちらのモードでも変えない。
 
 ## 前提
 
-- Linux PC（Docker が動く。Soft PLC の NX502 と仮想Remote IO のコンテナを動かす）と Windows PC（OIP が動く）が、192.168.250.0/24 の物理ネットワークにつながっている。実機モードでは、実機の NX-EIC202 もこのネットワークにつながる
+- Linux PC（Docker が動く。Soft PLC と仮想Remote IO のコンテナを動かす）と Windows PC（OIP が動く）が、192.168.250.0/24 の物理ネットワークにつながっている。実機モードでは、実機の NX-EIC202 もこのネットワークにつながる
 - Linux PC で `git submodule update --init` を実行済みで、`.env` を作成済み、macvlan ネットワークを作成済み（初回だけ）
   ```bash
   cp .env.example .env
@@ -23,13 +23,13 @@
    ```bash
    docker compose -f generated/docker-compose.yml --env-file .env up -d --build
    ```
-3. Soft PLC（NX502）側で EtherNet/IP の接続状態を確かめる（接続が確立し、エラーが出ていないこと）。仮想Remote IO のログも見られる
+3. Soft PLC側で EtherNet/IP の接続状態を確かめる（接続が確立し、エラーが出ていないこと）。仮想Remote IO のログも見られる
    ```bash
    docker compose -f generated/docker-compose.yml --env-file .env logs -f
    ```
 4. OIP の Modbus 接続先を 192.168.250.1:502 にする（パネルは Windows PC のブラウザで `http://192.168.250.1:8080`）
 
-NX502 が接続できない場合は、後述の ARP の項と、README の「既知の制約・確認事項」を見る。
+Soft PLC が接続できない場合は、後述の ARP の項と、README の「既知の制約・確認事項」を見る。
 
 再起動が必要なときは、adapter だけでなく両方を再起動する（service は adapter のネットワーク名前空間と共有メモリを使うため）。
 
@@ -44,7 +44,7 @@ docker compose -f generated/docker-compose.yml --env-file .env restart
    docker compose -f generated/docker-compose.yml --env-file .env down
    ```
 2. 実機をネットワークに戻す
-3. ARP キャッシュが更新されるまで待つ（次項）。Soft PLC（NX502）の接続が回復したことを確認する
+3. ARP キャッシュが更新されるまで待つ（次項）。Soft PLCの接続が回復したことを確認する
 
 OIP の Modbus 接続先を 192.168.250.1:502 に変えていた場合は、実機の構成に合わせて元の設定に戻す。
 
