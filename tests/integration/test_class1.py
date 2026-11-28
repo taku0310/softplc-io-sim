@@ -241,6 +241,38 @@ def test_service_restart_keeps_connection(owner, measure):
         m.close()
 
 
+@pytest.mark.host_control
+def test_adapter_restart_alone_service_recovers(scanners, measure):
+    """I2: restarting only the adapter container (as its restart policy would after a
+    crash) gives it a new netns and /dev/shm; the service must follow it."""
+    if shutil.which("docker") is None:
+        pytest.skip("docker CLI not available on this host")
+    cid = subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "ps", "-q", "adapter"],
+                         check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+    assert cid
+    t0 = time.monotonic()
+    # docker restart (not compose): compose's depends_on restart does not apply, so
+    # this exercises the service watchdog
+    subprocess.run(["docker", "restart", cid], check=True, capture_output=True, timeout=60)
+    wait_until(lambda: (s := _try_status()) and s["adapter_alive"], 20.0, 0.2,
+               "panel reachable with adapter_alive after adapter restart")
+    elapsed = time.monotonic() - t0
+    measure(f"adapter restart alone -> service back with adapter_alive: {elapsed:.1f} s")
+    m = Modbus()
+    try:
+        m.clear_coils()
+        conn = scanners().forward_open("owner")
+        conn.set_run(True)
+        conn.wait_input(lambda d: len(d) == 10, 1.0)
+        m.write_coil(10, True)
+        conn.wait_input(lambda d: d[1] & 0x04, 0.1)
+        conn.set_output(OUT_BIT0)
+        wait_until(lambda: m.di()[0], 0.5, what="DI 0 after adapter restart")
+        m.clear_coils()
+    finally:
+        m.close()
+
+
 def _try_status():
     try:
         return panel_status()

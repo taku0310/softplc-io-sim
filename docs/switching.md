@@ -29,9 +29,15 @@
 
 NX502 が接続できない場合は、後述の ARP の項と、README の「既知の制約・確認事項」を見る。
 
+再起動が必要なときは、adapter だけでなく両方を再起動する（service は adapter のネットワーク名前空間と共有メモリを使うため）。
+
+```bash
+docker compose -f generated/docker-compose.yml --env-file .env restart
+```
+
 ## シミュレーション → 実機
 
-1. 仮想Remote IO を止める（停止に 10 秒前後かかることがある）
+1. 仮想Remote IO を止める
    ```bash
    docker compose -f generated/docker-compose.yml --env-file .env down
    ```

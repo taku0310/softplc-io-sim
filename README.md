@@ -57,7 +57,8 @@ python -m vrio_gen --check    # 生成物が古ければ終了コード1
 
 ```bash
 docker compose -f generated/docker-compose.yml --env-file .env up -d --build
-docker compose -f generated/docker-compose.yml --env-file .env down      # 停止（10秒前後かかることがある）
+docker compose -f generated/docker-compose.yml --env-file .env down      # 停止
+docker compose -f generated/docker-compose.yml --env-file .env restart   # 再起動（adapter と service の両方）
 ```
 
 実機との切り替え手順は `docs/switching.md`。
@@ -66,13 +67,14 @@ docker compose -f generated/docker-compose.yml --env-file .env down      # 停�
 
 ### ビルドが TLS 傍受プロキシの内側になる場合
 
-生成される `docker-compose.yml` には BuildKit の secret も build-arg も含まれないので、`up --build` では CA やプロキシを渡せない。先に 2 つのイメージを `docker build` で作り、`--build` なしで起動する。CA（ca.crt）は secret `extra_ca` で渡す。プロキシが必要なら adapter に `--build-arg HTTPS_PROXY=...` も付ける。
+生成される `docker-compose.yml` には BuildKit の secret も build-arg も含まれないので、`up --build` では CA やプロキシを渡せない。先に 2 つのイメージを `docker build` で作り、`--build` なしで起動する。CA（ca.crt）は secret `extra_ca` で渡す。プロキシが必要なら両方のビルドに `--build-arg HTTPS_PROXY=...` も付ける（service は pip でパッケージを取得する）。
 
 ```bash
 DOCKER_BUILDKIT=1 docker build -f adapter/Dockerfile -t vrio-adapter:latest \
   --build-arg HTTPS_PROXY=http://proxy.example:3128 \
   --secret id=extra_ca,src=ca.crt .
 DOCKER_BUILDKIT=1 docker build -f service/Dockerfile -t vrio-service:latest \
+  --build-arg HTTPS_PROXY=http://proxy.example:3128 \
   --secret id=extra_ca,src=ca.crt .
 docker compose -f generated/docker-compose.yml --env-file .env up -d
 ```
@@ -91,7 +93,9 @@ docker compose -f generated/docker-compose.yml --env-file .env up -d
 
 - PLC入力は Coil、PLC出力は Discrete Input
 - アドレスは `byte*8+bit`、Unit ID は問わない
-- Idle 時、タイムアウト時、接続クローズ時は、PLC 出力を全ビット 0 にする
+- Idle 時、タイムアウト時、接続クローズ時は、PLC 出力を全ビット 0 にする。adapter のハートビートが 1 秒以上止まっている間も、Discrete Input は全ビット 0 を返す
+- Coil の読み出しは、Modbus またはパネルで最後に書いた値を返す。固定値（fixed）やパネルの強制（override）を反映した、実際に PLC に送っている値ではない。実際の値はパネルか `/api/state` の `inputs` で見る
+- service を再起動しても、PLC 入力は再起動前の値を保つ（起動時に共有メモリの値を読み込む。強制は解除される）
 
 ## テスト
 
@@ -104,10 +108,9 @@ scripts/itest.sh          # 統合テスト（Docker が必要。イメージの
 
 統合テストで確認した動作。実機 NX502 では未確認の部分がある。
 
-- Exclusive Owner がタイムアウトした後、adapter を再起動するまで、OpENer は新しいオーナーを同じ接続元（同じ NX502）からしか受け付けない。別の機器をオーナーにするには adapter を再起動する
+- Exclusive Owner がタイムアウトした後、adapter を再起動するまで、OpENer は新しいオーナーを同じ接続元（同じ NX502）からしか受け付けない。別の機器をオーナーにするには `docker compose restart` で adapter と service を両方再起動する（adapter だけを再起動しないこと。service は adapter のネットワーク名前空間と共有メモリを使うので、adapter だけ再起動すると service が古い方に取り残される。その場合も service は adapter のハートビートが 3 秒止まると自分で終了し、再起動ポリシーで付け直されるが、その間 Modbus とパネルは使えない）
 - Exclusive Owner がタイムアウトすると、OpENer は Input Only / Listen Only の接続も閉じる
 - ハートビート接続（Input Only / Listen Only）の O→T データは 2 バイト（Run/Idle ヘッダなし）を想定している。NX502 の挙動が違う場合は Wireshark でキャプチャし、報告してほしい
 - 実機との切り替え直後は ARP キャッシュの古い MAC が残ることがある（`docs/switching.md`）
 - Linux PC 自身は、ホスト側にサブインタフェースを作らないと macvlan の IP に届かない（`docs/switching.md`）
 - パネルに認証はない（閉じたネットワークの前提）
-- service コンテナは SIGTERM にすぐ反応せず、`docker compose down` に 10 秒前後かかることがある
