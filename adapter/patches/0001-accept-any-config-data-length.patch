@@ -1,0 +1,40 @@
+diff --git a/source/src/cip/cipioconnection.c b/source/src/cip/cipioconnection.c
+index a9a1de4..6b923c3 100644
+--- a/source/src/cip/cipioconnection.c
++++ b/source/src/cip/cipioconnection.c
+@@ -669,7 +669,12 @@ EipUint16 HandleConfigData(CipConnectionObject *connection_object) {
+       CipByteArray *attribute_three_data =
+         (CipByteArray *) attribute_three->data;
+       OPENER_ASSERT(NULL != attribute_three_data);
+-      if(attribute_three_data->length != g_config_data_length) {
++      if(0 == attribute_three_data->length) {
++        /* vrio: a zero-length config assembly means config data is discarded
++         * (see below), so there is nothing to compare against. Accept it, as
++         * the emulated device must accept config data on Input Only / Listen
++         * Only connections opened alongside the Exclusive Owner. */
++      } else if(attribute_three_data->length != g_config_data_length) {
+         connection_manager_status =
+           kConnectionManagerExtendedStatusCodeErrorOwnershipConflict;
+         OPENER_TRACE_INFO(
+@@ -685,16 +690,11 @@ EipUint16 HandleConfigData(CipConnectionObject *connection_object) {
+         }
+       }
+     } else {
+-      /* put the data on the configuration assembly object with the current
+-         design this can be done rather efficiently */
+-      if( kEipStatusOk !=
+-          NotifyAssemblyConnectedDataReceived(config_instance,
+-                                              g_config_data_buffer,
+-                                              g_config_data_length) ) {
+-        OPENER_TRACE_WARN("Configuration data was invalid\n");
+-        connection_manager_status =
+-          kConnectionManagerExtendedStatusCodeInvalidConfigurationApplicationPath;
+-      }
++      /* vrio: accept configuration data of any length and discard it.
++       * The emulated adapter has no configurable parameters, so the data is
++       * neither copied into the config assembly nor length-checked. */
++      OPENER_TRACE_INFO("Configuration data (%u bytes) accepted and discarded\n",
++                        g_config_data_length);
+     }
+   }
+   return connection_manager_status;

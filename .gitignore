@@ -1,0 +1,7 @@
+.superpowers/
+__pycache__/
+*.egg-info/
+build/
+.pytest_cache/
+adapter/build-opener/
+.env

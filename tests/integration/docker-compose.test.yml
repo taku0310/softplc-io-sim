@@ -1,0 +1,44 @@
+# Integration test stack (bridge network, reachable from the host).
+# Not the production compose (generated/docker-compose.yml uses macvlan).
+# Run everything with scripts/itest.sh.
+name: vrio-itest
+services:
+  adapter:
+    image: vrio-adapter:latest
+    build:
+      context: ../..
+      dockerfile: adapter/Dockerfile
+    restart: unless-stopped
+    ipc: shareable
+    command: ["/opt/vrio/OpENer", "eth0"]
+    environment:
+      VRIO_CONF: /etc/vrio/adapter.conf
+    volumes:
+      - ../../generated/eic202-line1:/etc/vrio:ro
+    networks:
+      testnet:
+        ipv4_address: 172.30.250.10
+  service:
+    image: vrio-service:latest
+    build:
+      context: ../..
+      dockerfile: service/Dockerfile
+    # as in production: the watchdog exits when the adapter restarts, and the
+    # restart policy reattaches the service to the adapter's new namespace/shm
+    restart: unless-stopped
+    network_mode: service:adapter
+    ipc: service:adapter
+    depends_on:
+      adapter:
+        condition: service_started
+        restart: true
+    # same command as the generated production compose
+    command: python -m vrio_service --conf /etc/vrio/adapter.conf --csv /etc/vrio/modbus_map.csv
+    volumes:
+      - ../../generated/eic202-line1:/etc/vrio:ro
+networks:
+  testnet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
