@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from itest_support import COMPOSE_FILE, OTHER_PLC_SERIAL, panel_status, wait_until
+from itest_support import COMPOSE_FILE, OTHER_PLC_SERIAL, Modbus, panel_status, wait_until
 from vrio_scanner.scanner import ForwardOpenRejected
 
 pytestmark = pytest.mark.integration
@@ -182,17 +182,35 @@ def test_service_restart_keeps_connection(owner, measure):
         pytest.skip("docker CLI not available on this host")
     before = panel_status()
     owner.io.reset_stats()
+    t0 = time.monotonic()
+    n0 = owner.io.rx_count
     subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "restart", "service"],
                    check=True, capture_output=True, timeout=60)
     st, _ = wait_until(lambda: _try_status(), 30.0, 0.2, "panel back after restart")
     time.sleep(0.5)
+    elapsed = time.monotonic() - t0
+    rx = owner.io.rx_count - n0
+    age = time.monotonic() - owner.io.last_rx
     gap = owner.io.max_rx_gap_s
-    measure(f"max T->O gap during service restart: {gap * 1000:.1f} ms")
-    st = panel_status()
+    measure(f"service restart: {elapsed:.2f} s, max T->O gap {gap * 1000:.1f} ms, "
+            f"rx {rx} packets (expected ~{elapsed / 0.01:.0f}), last rx {age * 1000:.1f} ms ago")
+    # T->O kept flowing through the restart and is still flowing now
     assert gap < 0.04, "T->O interrupted (gap >= connection timeout)"
+    assert age < 0.04, "T->O stopped"
+    assert rx >= 0.9 * elapsed / 0.01, "T->O packets missing during the restart"
+    st = panel_status()
     assert st["timeout_count"] == before["timeout_count"]
     assert st["conn_state_label"] == "run" and st["io_conn_count"] == 1
     assert st["forward_open_count"] == before["forward_open_count"]
+    # the new service instance drives the T->O data
+    m = Modbus()
+    try:
+        m.write_coil(10, True)
+        owner.wait_input(lambda d: d[1] & 0x04, 0.1)
+        m.write_coil(10, False)
+        owner.wait_input(lambda d: not d[1] & 0x04, 0.1)
+    finally:
+        m.close()
 
 
 def _try_status():
