@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import csv
 import io
+import ipaddress
 from pathlib import Path
 
-from .model import Device, Signal, load_device
+from .model import Device, IoListError, Signal, load_device
 
 MARK = "自動生成・編集禁止"
 
@@ -148,7 +149,16 @@ def emit_compose(devices: list[Device]) -> str:
 
 def generate(io_dir: Path, out_dir: Path) -> dict[Path, str]:
     io_dir, out_dir = Path(io_dir), Path(out_dir)
-    devices = [load_device(p) for p in sorted(io_dir.glob("*.yaml"))]
+    paths = sorted(io_dir.glob("*.yaml"))
+    devices = [load_device(p) for p in paths]
+    for key, what in ((lambda d: d.name, "device name"),
+                      (lambda d: ipaddress.IPv4Address(d.ip), "device ip")):
+        seen: dict = {}
+        for p, d in zip(paths, devices):
+            k = key(d)
+            if k in seen:
+                raise IoListError(f"{p.name}: duplicate {what} {str(k)!r} (also in {seen[k]})")
+            seen[k] = p.name
     devices.sort(key=lambda d: d.name)
     result: dict[Path, str] = {}
     for d in devices:

@@ -212,3 +212,63 @@ def test_sample_yaml_loads():
     assert d.ip == "192.168.250.1"
     assert len(d.inputs) >= 6 and len(d.outputs) >= 4
     assert sum(1 for s in d.inputs if s.fixed == 1) == 1
+
+
+def _with(device_extra: str) -> str:
+    return MINIMAL.replace("  ip: 192.168.250.1\n", "  ip: 192.168.250.1\n" + device_extra)
+
+
+@pytest.mark.parametrize("extra", [
+    "  assemblies: {input: {size: 0}}\n",
+    "  assemblies: {input: {size: 65}}\n",
+    "  assemblies: {output: {size: 0}}\n",
+    "  assemblies: {output: {size: 65}}\n",
+    "  assemblies: {input: {instance: 0}}\n",
+    "  assemblies: {output: {instance: 65536}}\n",
+    "  assemblies: {config: {instance: 0}}\n",
+    "  assemblies: {input_only_hb: 65536}\n",
+    "  assemblies: {listen_only_hb: 0}\n",
+    "  identity: {vendor_id: 65536}\n",
+    "  identity: {device_type: 65536}\n",
+    "  identity: {product_code: 65536}\n",
+    "  identity: {serial: 4294967296}\n",
+    "  identity: {revision: \"256.3\"}\n",
+    "  identity: {revision: \"1.256\"}\n",
+    "  identity: {product_name: \"" + "X" * 33 + "\"}\n",
+])
+def test_out_of_range_values_rejected(tmp_path, extra):
+    with pytest.raises(IoListError):
+        load_device(write(tmp_path, _with(extra)))
+
+
+def test_range_limits_accepted(tmp_path):
+    d = load_device(write(tmp_path, _with(
+        "  identity: {vendor_id: 65535, serial: 4294967295, revision: \"255.255\", "
+        "product_name: \"" + "X" * 32 + "\"}\n"
+        "  assemblies: {input: {size: 64, instance: 65535}, output: {size: 1, instance: 1}}\n")))
+    assert (d.vendor_id, d.serial, d.rev_major, d.rev_minor) == (65535, 0xFFFFFFFF, 255, 255)
+    assert (d.in_size, d.out_size, d.in_instance, d.out_instance) == (64, 1, 65535, 1)
+
+
+@pytest.mark.parametrize("name", ["dev1\n", "S_A\n"])
+def test_names_with_trailing_newline_rejected(tmp_path, name):
+    text = MINIMAL
+    if name.startswith("dev"):
+        text = text.replace("name: dev1", 'name: "dev1\\n"')
+    else:
+        text = text.replace("name: S_A}", 'name: "S_A\\n"}')
+    with pytest.raises(IoListError):
+        load_device(write(tmp_path, text))
+
+
+@pytest.mark.parametrize("change", ["ip", "name"])
+def test_duplicate_device_across_files_rejected(tmp_path, change):
+    from vrio_gen.emit import generate
+    io_dir = tmp_path / "io"
+    io_dir.mkdir()
+    (io_dir / "a.yaml").write_text(textwrap.dedent(MINIMAL), encoding="utf-8")
+    other = MINIMAL.replace("name: dev1", "name: dev2") if change == "ip" \
+        else MINIMAL.replace("ip: 192.168.250.1", "ip: 192.168.250.2")
+    (io_dir / "b.yaml").write_text(textwrap.dedent(other), encoding="utf-8")
+    with pytest.raises(IoListError, match="b.yaml: duplicate device " + change):
+        generate(io_dir, tmp_path / "gen")

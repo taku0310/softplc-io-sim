@@ -11,6 +11,9 @@ import yaml
 DEVICE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SIGNAL_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REVISION_RE = re.compile(r"^(\d+)\.(\d+)$")
+U8, U16, U32 = 0xFF, 0xFFFF, 0xFFFFFFFF
+AREA_MAX = 64  # bytes per assembly (shared-memory layout)
+PRODUCT_NAME_MAX = 32  # CIP SHORT_STRING in the Identity object
 
 
 class IoListError(ValueError):
@@ -77,14 +80,15 @@ def load_device(path: pathlib.Path) -> Device:
             raise err(f"'{where}{key}' must be a mapping")
         return v
 
-    def get_int(parent: dict, key: str, default: int, where: str) -> int:
+    def get_int(parent: dict, key: str, default: int, where: str,
+                lo: int = 0, hi: int = U16) -> int:
         v = parent.get(key, default)
-        if not _is_int(v) or v < 0:
-            raise err(f"'{where}{key}' must be a non-negative integer, got {v!r}")
+        if not _is_int(v) or not lo <= v <= hi:
+            raise err(f"'{where}{key}' must be an integer in {lo}..{hi}, got {v!r}")
         return v
 
     name = dev.get("name")
-    if not isinstance(name, str) or not DEVICE_NAME_RE.match(name):
+    if not isinstance(name, str) or not DEVICE_NAME_RE.fullmatch(name):
         raise err(
             f"device name {name!r} is invalid: must match {DEVICE_NAME_RE.pattern} "
             "(lowercase a-z0-9 and '-', not starting with '-'; used in container/shm names)"
@@ -97,20 +101,24 @@ def load_device(path: pathlib.Path) -> Device:
 
     ident = section(dev, "identity", "device.")
     rev = ident.get("revision", "1.3")
-    m = REVISION_RE.match(rev) if isinstance(rev, str) else None
+    m = REVISION_RE.fullmatch(rev) if isinstance(rev, str) else None
     if not m:
         raise err(f"identity revision {rev!r} must be a string like \"1.3\"")
+    if int(m.group(1)) > U8 or int(m.group(2)) > U8:
+        raise err(f"identity revision {rev!r}: major and minor must be 0..{U8}")
     product_name = ident.get("product_name", "NX-EIC202")
     if not isinstance(product_name, str):
         raise err("identity product_name must be a string")
+    if len(product_name.encode("utf-8")) > PRODUCT_NAME_MAX:
+        raise err(f"identity product_name {product_name!r} longer than {PRODUCT_NAME_MAX} bytes")
 
     asm = section(dev, "assemblies", "device.")
     asm_in = section(asm, "input", "device.assemblies.")
     asm_out = section(asm, "output", "device.assemblies.")
     asm_cfg = section(asm, "config", "device.assemblies.")
     w = "device.assemblies."
-    in_size = get_int(asm_in, "size", 10, w + "input.")
-    out_size = get_int(asm_out, "size", 8, w + "output.")
+    in_size = get_int(asm_in, "size", 10, w + "input.", 1, AREA_MAX)
+    out_size = get_int(asm_out, "size", 8, w + "output.", 1, AREA_MAX)
 
     def signals(key: str, size: int) -> tuple[Signal, ...]:
         items = doc.get(key)
@@ -124,7 +132,7 @@ def load_device(path: pathlib.Path) -> Device:
                 raise err(f"{key}[{i}] must be a mapping")
             sname = it.get("name")
             label = sname if isinstance(sname, str) and sname else f"{key}[{i}]"
-            if not isinstance(sname, str) or not SIGNAL_NAME_RE.match(sname):
+            if not isinstance(sname, str) or not SIGNAL_NAME_RE.fullmatch(sname):
                 raise err(f"{label}: name {sname!r} must match {SIGNAL_NAME_RE.pattern}")
             byte, bit = it.get("byte"), it.get("bit")
             if not _is_int(byte) or not 0 <= byte < size:
@@ -165,15 +173,15 @@ def load_device(path: pathlib.Path) -> Device:
         product_code=get_int(ident, "product_code", 1660, "identity."),
         rev_major=int(m.group(1)),
         rev_minor=int(m.group(2)),
-        serial=get_int(ident, "serial", 0x12345678, "identity."),
+        serial=get_int(ident, "serial", 0x12345678, "identity.", 0, U32),
         product_name=product_name,
-        in_instance=get_int(asm_in, "instance", 100, w + "input."),
+        in_instance=get_int(asm_in, "instance", 100, w + "input.", 1, U16),
         in_size=in_size,
-        out_instance=get_int(asm_out, "instance", 148, w + "output."),
+        out_instance=get_int(asm_out, "instance", 148, w + "output.", 1, U16),
         out_size=out_size,
-        config_instance=get_int(asm_cfg, "instance", 199, w + "config."),
-        input_only_hb=get_int(asm, "input_only_hb", 197, w),
-        listen_only_hb=get_int(asm, "listen_only_hb", 198, w),
+        config_instance=get_int(asm_cfg, "instance", 199, w + "config.", 1, U16),
+        input_only_hb=get_int(asm, "input_only_hb", 197, w, 1, U16),
+        listen_only_hb=get_int(asm, "listen_only_hb", 198, w, 1, U16),
         inputs=inputs,
         outputs=outputs,
     )
