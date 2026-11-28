@@ -95,3 +95,13 @@ def test_layout_offsets(pair):
     assert raw[16:24] == b"\xaa" * 8
     assert struct.unpack_from("<I", raw, 80)[0] == 2  # in_seq
     assert raw[84:94] == bytes(range(100, 110))
+
+
+def test_write_in_recovers_from_odd_seq(pair):
+    w, s = pair
+    struct.pack_into("<I", s.m, shm.OFF_IN_SEQ, 7)  # service killed mid-write
+    s.write_in(bytes(range(1, 11)))
+    assert struct.unpack_from("<I", s.m, shm.OFF_IN_SEQ)[0] % 2 == 0
+    assert s.read_in() == bytes(range(1, 11))
+    s.write_in(bytes(range(11, 21)))
+    assert s.read_in() == bytes(range(11, 21))

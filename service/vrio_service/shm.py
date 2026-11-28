@@ -82,7 +82,9 @@ class _Map:
         raise RuntimeError(f"seqlock read failed after {READ_TRIES} tries (seq offset {seq_off})")
 
     def _seq_write(self, seq_off: int, write) -> None:
-        s = self._u32(seq_off)
+        # Round up to even first: a writer killed mid-write leaves seq odd, which
+        # would otherwise invert the parity forever and freeze every reader.
+        s = (self._u32(seq_off) + 1) & ~1
         self._put_u32(seq_off, s + 1)  # odd
         write()
         self._put_u32(seq_off, s + 2)  # even
