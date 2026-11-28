@@ -1,0 +1,39 @@
+# 自動生成・編集禁止: io_list/*.yaml から生成。変更は IOリストを編集して python -m vrio_gen を実行
+services:
+  eic202-line1-adapter:
+    image: vrio-adapter:latest
+    build:
+      context: ..
+      dockerfile: adapter/Dockerfile
+    restart: unless-stopped
+    ipc: shareable
+    command: ["/opt/vrio/OpENer", "eth0"]
+    environment:
+      VRIO_CONF: /etc/vrio/adapter.conf
+    volumes:
+      - ./eic202-line1/adapter.conf:/etc/vrio/adapter.conf:ro
+    networks:
+      vrio_net:
+        ipv4_address: 192.168.250.1
+  eic202-line1-service:
+    image: vrio-service:latest
+    build:
+      context: ..
+      dockerfile: service/Dockerfile
+    restart: unless-stopped
+    network_mode: service:eic202-line1-adapter
+    ipc: service:eic202-line1-adapter
+    depends_on:
+      - eic202-line1-adapter
+    command: python -m vrio_service --conf /etc/vrio/adapter.conf --csv /etc/vrio/modbus_map.csv
+    volumes:
+      - ./eic202-line1/adapter.conf:/etc/vrio/adapter.conf:ro
+      - ./eic202-line1/modbus_map.csv:/etc/vrio/modbus_map.csv:ro
+networks:
+  vrio_net:
+    driver: macvlan
+    driver_opts:
+      parent: "${VRIO_PARENT_IF}"
+    ipam:
+      config:
+        - subnet: "${VRIO_SUBNET:-192.168.250.0/24}"
