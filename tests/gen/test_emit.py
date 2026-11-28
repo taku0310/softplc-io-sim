@@ -145,3 +145,7 @@ def test_committed_generated_is_current():
     """NFR-08: generated/ in the repository matches io_list/."""
     r = run_cli("--check", cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_md_notes_coil_read_semantics():
+    assert "最後に書いた値" in emit_modbus_md(dev())

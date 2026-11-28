@@ -72,6 +72,9 @@ def emit_modbus_md(d: Device) -> str:
         "",
         "PLC入力はCoil、PLC出力はDiscrete Input。アドレスは `byte*8+bit`。",
         "",
+        "Coilの読み出しは、Modbus/パネルで最後に書いた値を返す（固定値・強制を反映した、"
+        "PLCに送っている値ではない）。",
+        "",
         "| 名前 | 方向 | 領域 | アドレス | byte | bit | 説明 | 固定値 |",
         "|---|---|---|---|---|---|---|---|",
     ]
