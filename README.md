@@ -1,0 +1,98 @@
+# Virtual Remote IO
+
+OMRON NX-EIC202（EtherNet/IP アダプタ）を、ソフトウェアで置き換えるエミュレータ。実機の Remote IO がなくても、PLC（NX502）のシーケンスとインターロックを Open Industry Project（OIP）上で確認できる。
+
+## 構成
+
+```
+NX502 ──EtherNet/IP (TCP 44818 / UDP 2222)──▶ [adapter: C / OpENer]
+                                                   │ 共有メモリ (seqlock)
+OIP (Windows PC) ──Modbus TCP 502──────────▶ [service: Python]
+ブラウザ ─────────HTTP 8080─────────────────▶   └ パネル
+```
+
+- adapter：OpENer を使った EtherNet/IP アダプタ（NX-EIC202 相当）。イメージは 1 つで全デバイスに使う
+- service：adapter と共有メモリでつながる Python サービス。Modbus TCP サーバとパネルを持つ。adapter と同じネットワーク名前空間で動くので、Modbus 502 とパネル 8080 も同じ IP で受ける
+- 既定の IP は 192.168.250.1（macvlan）
+
+仕様は `docs/superpowers/specs/2026-11-28-virtual-remote-io-design.md`、共有メモリの配置は `docs/shm-layout.md` を参照。
+
+## 準備
+
+```bash
+git submodule update --init          # OpENer (adapter/third_party/OpENer)
+pip install -e '.[dev]'              # IOリスト生成ツールとテスト用
+cp .env.example .env                 # VRIO_PARENT_IF などを環境に合わせて編集
+```
+
+## IOリストの書き方
+
+`io_list/*.yaml` に 1 デバイス 1 ファイルで書く（例：`io_list/sample.yaml`）。
+
+```yaml
+device:
+  name: eic202-line1
+  ip: 192.168.250.1
+inputs:     # PLC入力（NX502が読む。T→O、10バイト）
+  - {byte: 0, bit: 0, name: S_WORK_PRESENT, desc: "ワーク在荷"}
+  - {byte: 0, bit: 4, name: S_ESTOP_OK, desc: "非常停止解除", fixed: 1}   # fixed は固定値
+outputs:    # PLC出力（NX502が書く。O→T、8バイト）
+  - {byte: 0, bit: 0, name: Y_CONV_RUN, desc: "コンベア運転"}
+```
+
+デバイスを増やすには、IOリストのファイルを追加して生成し直す。
+
+## 生成
+
+```bash
+python -m vrio_gen            # generated/ を更新
+python -m vrio_gen --check    # 生成物が古ければ終了コード1
+```
+
+`generated/` は自動生成で、手で編集しない。デバイスごとに `adapter.conf`、`modbus_map.csv`、`modbus_map.md` が、全体で `docker-compose.yml` ができる。
+
+## 起動
+
+```bash
+docker compose -f generated/docker-compose.yml --env-file .env up -d --build
+docker compose -f generated/docker-compose.yml --env-file .env down      # 停止（10秒前後かかることがある）
+```
+
+実機との切り替え手順は `docs/switching.md`。実機と同時に動かさないこと（IP が重複する）。
+
+### ビルドが TLS 傍受プロキシの内側になる場合
+
+CA を BuildKit の secret `extra_ca` として渡せる（任意）。詳細は `adapter/Dockerfile` と `service/Dockerfile` の冒頭コメントを参照。
+
+## パネル
+
+`http://192.168.250.1:8080`。ブラウザで入力ビット（PLC入力）の操作と、出力ビット（PLC出力）の監視ができる。状態は `/api/state` で JSON として取れる。外部 CDN には依存しない。
+
+**パネルに認証はない。** 閉じたネットワークで使う前提なので、外部につながるネットワークには出さないこと。
+
+## Modbus 割付表
+
+`generated/<device>/modbus_map.md`（人が読む用）と `modbus_map.csv`（service が読む用）。例：`generated/eic202-line1/modbus_map.md`。
+
+- PLC入力は Coil、PLC出力は Discrete Input
+- アドレスは `byte*8+bit`、Unit ID は問わない
+- Idle 時、タイムアウト時、接続クローズ時は、PLC 出力を全ビット 0 にする
+
+## テスト
+
+```bash
+pytest                    # 単体テスト（統合テストは既定で除外）
+scripts/itest.sh          # 統合テスト（Docker が必要。イメージのビルドを含む）
+```
+
+## 既知の制約・確認事項
+
+統合テストで確認した動作。実機 NX502 では未確認の部分がある。
+
+- Exclusive Owner がタイムアウトした後、adapter を再起動するまで、OpENer は新しいオーナーを同じ接続元（同じ NX502）からしか受け付けない。別の機器をオーナーにするには adapter を再起動する
+- Exclusive Owner がタイムアウトすると、OpENer は Input Only / Listen Only の接続も閉じる
+- ハートビート接続（Input Only / Listen Only）の O→T データは 2 バイト（Run/Idle ヘッダなし）を想定している。NX502 の挙動が違う場合は Wireshark でキャプチャし、報告してほしい
+- 実機との切り替え直後は ARP キャッシュの古い MAC が残ることがある（`docs/switching.md`）
+- Linux PC 自身は、ホスト側にサブインタフェースを作らないと macvlan の IP に届かない（`docs/switching.md`）
+- パネルに認証はない（閉じたネットワークの前提）
+- service コンテナは SIGTERM にすぐ反応せず、`docker compose down` に 10 秒前後かかることがある
