@@ -58,11 +58,24 @@ docker compose -f generated/docker-compose.yml --env-file .env up -d --build
 docker compose -f generated/docker-compose.yml --env-file .env down      # 停止（10秒前後かかることがある）
 ```
 
-実機との切り替え手順は `docs/switching.md`。実機と同時に動かさないこと（IP が重複する）。
+実機との切り替え手順は `docs/switching.md`。
+
+**実機と同時に動かさないこと（IP が重複する）。**
 
 ### ビルドが TLS 傍受プロキシの内側になる場合
 
-CA を BuildKit の secret `extra_ca` として渡せる（任意）。詳細は `adapter/Dockerfile` と `service/Dockerfile` の冒頭コメントを参照。
+生成される `docker-compose.yml` には BuildKit の secret も build-arg も含まれないので、`up --build` では CA やプロキシを渡せない。先に 2 つのイメージを `docker build` で作り、`--build` なしで起動する。CA（ca.crt）は secret `extra_ca` で渡す。プロキシが必要なら adapter に `--build-arg HTTPS_PROXY=...` も付ける。
+
+```bash
+DOCKER_BUILDKIT=1 docker build -f adapter/Dockerfile -t vrio-adapter:latest \
+  --build-arg HTTPS_PROXY=http://proxy.example:3128 \
+  --secret id=extra_ca,src=ca.crt .
+DOCKER_BUILDKIT=1 docker build -f service/Dockerfile -t vrio-service:latest \
+  --secret id=extra_ca,src=ca.crt .
+docker compose -f generated/docker-compose.yml --env-file .env up -d
+```
+
+（プロキシが不要なら `--build-arg` の行は外す。compose の `image:` が `vrio-adapter:latest` / `vrio-service:latest` なので、作ったイメージがそのまま使われる。）
 
 ## パネル
 
