@@ -36,7 +36,10 @@ class IoState:
         self._fixed = _read_fixed(Path(signals_csv), self._n_in)
         self._modbus = [False] * self._n_in
         self._overrides: dict[int, bool] = {}
-        self._out = _unpack(shm.read_out())
+        try:
+            self._out = _unpack(shm.read_out())
+        except RuntimeError:  # adapter mid-write/dead: start with outputs off
+            self._out = [False] * self._n_out
         self._compose_inputs()  # apply fixed bits right away
 
     def _check(self, addr: int) -> None:

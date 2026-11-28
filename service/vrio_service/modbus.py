@@ -54,6 +54,11 @@ class IoContext:
 def build_server(state: IoState, host: str = "0.0.0.0", port: int = 502) -> ModbusTcpServer:
     placeholder = SimDevice(0, simdata=[SimData(0, count=1, values=0, datatype=DataType.REGISTERS)])
     server = ModbusTcpServer(placeholder, address=(host, port))
+    # Relies on pymodbus 3.16.x internals: requesthandler.handle_request calls
+    # server.context.device_ids() / pdu.datastore_update(server.context, ...),
+    # which use async_getValues/async_setValues. Hence the ~=3.16.2 pin.
+    if not hasattr(server, "context"):
+        raise RuntimeError("unsupported pymodbus: ModbusTcpServer has no 'context' attribute")
     server.context = IoContext(state)
     return server
 

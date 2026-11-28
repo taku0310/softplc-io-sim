@@ -119,3 +119,23 @@ async def test_main_runs_server_and_heartbeat(tmp_path, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
     writer.close()
+
+
+async def test_poll_loop_survives_stuck_out_seq(env, client, caplog):
+    import struct
+
+    from vrio_service import __main__ as m
+    from vrio_service import shm as shm_mod
+
+    writer, _, state = env
+    task = asyncio.create_task(m.poll_loop(state))
+    struct.pack_into("<I", writer.m, shm_mod.OFF_OUT_SEQ, 5)  # adapter killed mid-write
+    await asyncio.sleep(0.5)
+    assert not task.done()
+    r = await client.read_discrete_inputs(0, count=8, device_id=1)  # server still serves
+    assert not r.isError()
+    writer.write_out(b"\x01" + b"\0" * 7)  # seq rounds to even again
+    assert await wait_for(lambda: state.output_bits()[0], timeout=1.0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task

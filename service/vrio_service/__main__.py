@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import sys
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from .iostate import IoState
 from .modbus import run_modbus
 from .shm import SharedIo
 
+log = logging.getLogger("vrio_service")
 POLL_S = 0.005
 HEARTBEAT_S = 0.1
 
@@ -36,7 +38,10 @@ def parse_args(argv) -> argparse.Namespace:
 
 async def poll_loop(state: IoState) -> None:
     while True:
-        state.poll_outputs()
+        try:
+            state.poll_outputs()
+        except RuntimeError as e:  # e.g. adapter died mid-write: keep last outputs, keep serving
+            log.warning("shared memory read failed, keeping last outputs: %s", e)
         await asyncio.sleep(POLL_S)
 
 
