@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio"]
+dev = ["pytest", "pytest-asyncio", "pytest-aiohttp"]
 
 [tool.setuptools.packages.find]
 where = ["tools", "service"]
@@ -21,3 +21,6 @@ where = ["tools", "service"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+
+[tool.setuptools.package-data]
+vrio_service = ["static/*"]

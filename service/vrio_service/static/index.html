@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>仮想リモートIO パネル</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="banner" hidden>サービスに接続できません</div>
+<header>
+  <h1>仮想リモートIO (NX-EIC202)</h1>
+  <div class="status">
+    <span>接続状態: <b id="conn" class="badge">-</b></span>
+    <span>IO接続数: <b id="io-conn">-</b></span>
+    <span>Forward Open回数: <b id="fwd">-</b></span>
+    <span>タイムアウト回数: <b id="timeouts">-</b></span>
+    <span>最終受信: <b id="rx-age">-</b></span>
+    <span>アダプタ: <b id="alive" class="badge">-</b></span>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>入力 (PLCへ)</h2>
+    <table><thead><tr><th>アドレス</th><th>名前</th><th>値</th><th>手動優先</th></tr></thead>
+    <tbody id="inputs"></tbody></table>
+  </section>
+  <section>
+    <h2>出力 (PLCから)</h2>
+    <table><thead><tr><th>アドレス</th><th>名前</th><th>値</th></tr></thead>
+    <tbody id="outputs"></tbody></table>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

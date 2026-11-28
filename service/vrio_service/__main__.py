@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .iostate import IoState
 from .modbus import run_modbus
+from .panel import run_panel
 from .shm import SharedIo
 
 log = logging.getLogger("vrio_service")
@@ -33,6 +34,8 @@ def parse_args(argv) -> argparse.Namespace:
     p.add_argument("--csv", type=Path, required=True, help="modbus_map.csv")
     p.add_argument("--modbus-host", default="0.0.0.0")
     p.add_argument("--modbus-port", type=int, default=502)
+    p.add_argument("--panel-host", default="0.0.0.0")
+    p.add_argument("--panel-port", type=int, default=8080)
     return p.parse_args(argv)
 
 
@@ -58,9 +61,10 @@ async def main(argv=None) -> None:
     if (shm.in_size, shm.out_size) != (int(conf["in_size"]), int(conf["out_size"])):
         raise SystemExit("shared memory sizes differ from adapter.conf")
     state = IoState(shm, args.csv)
-    # To add a component (e.g. the web panel), append its coroutine here.
+    # To add a component, append its coroutine here.
     coros = [
         run_modbus(state, args.modbus_host, args.modbus_port),
+        run_panel(state, shm, args.panel_host, args.panel_port),
         poll_loop(state),
         heartbeat_loop(shm),
     ]

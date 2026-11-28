@@ -24,6 +24,13 @@ def _read_fixed(signals_csv: Path, nbits: int) -> dict[int, bool]:
     return fixed
 
 
+def _read_signals(signals_csv: Path) -> dict[tuple[str, int], tuple[str, str]]:
+    with open(signals_csv, newline="", encoding="utf-8") as f:
+        lines = [ln for ln in f if not ln.startswith("#")]
+    return {(r["direction"], int(r["address"])): (r["name"], r["desc"])
+            for r in csv.DictReader(lines)}
+
+
 def _unpack(data: bytes) -> list[bool]:
     return [bool(data[i >> 3] >> (i & 7) & 1) for i in range(len(data) * 8)]
 
@@ -34,6 +41,7 @@ class IoState:
         self._n_in = shm.in_size * 8
         self._n_out = shm.out_size * 8
         self._fixed = _read_fixed(Path(signals_csv), self._n_in)
+        self._signals = _read_signals(Path(signals_csv))
         self._modbus = [False] * self._n_in
         self._overrides: dict[int, bool] = {}
         try:
@@ -70,6 +78,13 @@ class IoState:
         else:
             self._overrides.pop(addr, None)
         self._compose_inputs()
+
+    def signal(self, direction: str, addr: int) -> tuple[str, str] | None:
+        """(name, desc) of the defined signal at this bit, or None. direction: input/output."""
+        return self._signals.get((direction, addr))
+
+    def is_fixed(self, addr: int) -> bool:
+        return addr in self._fixed
 
     def input_bits(self) -> list[bool]:
         return _unpack(self._shm.read_in())
