@@ -10,7 +10,19 @@
  *   Run hdr  -> RUN, outputs follow the received data
  *   Idle hdr -> IDLE, outputs cleared
  *   TimedOut -> TIMEOUT, outputs cleared
- *   Closed   -> NONE, outputs cleared
+ *   Closed   -> NONE, outputs cleared; but TIMEOUT is kept if the owner had
+ *               timed out: OpENer closes the timed-out connection right after
+ *               (it drops the originator's TCP session, or the PLC re-opens),
+ *               which would otherwise make TIMEOUT unobservable.
+ *
+ * io_conn_count is not tracked with +1/-1 on events: OpENer can report Closed
+ * twice for one connection (cascade close of Input/Listen Only after an EO
+ * timeout; Closed after TimedOut). It is recounted from OpENer's
+ * connection_list (IO connections in Established state). During a Closed or
+ * TimedOut callback the connection is still Established, so the recount runs
+ * on Opened (the new connection is already Established) and on every
+ * HandleApplication() cycle (each OpENer timer tick), which publishes the
+ * corrected count within one tick after a close/timeout.
  */
 #include <signal.h>
 #include <stdbool.h>
@@ -25,6 +37,8 @@
 #include "ciptcpipinterface.h"
 #include "cipqos.h"
 #include "nvdata.h"
+#include "cipconnectionobject.h"
+#include "doublylinkedlist.h"
 #if defined(OPENER_ETHLINK_CNTRS_ENABLE) && 0 != OPENER_ETHLINK_CNTRS_ENABLE
   #include "cipethernetlink.h"
   #include "ethlinkcbs.h"
@@ -47,6 +61,19 @@ static EipUint8 s_in_data[VRIO_AREA_MAX];  /* T->O, Input assembly  */
 static EipUint8 s_out_data[VRIO_AREA_MAX]; /* O->T, Output assembly */
 static uint8_t s_conn_state = CONN_NONE;
 static uint16_t s_io_conn_count;
+
+static uint16_t count_io_connections(void) {
+  uint16_t n = 0;
+  for (const DoublyLinkedListNode *node = connection_list.first; NULL != node;
+       node = node->next) {
+    const CipConnectionObject *c = node->data;
+    if (ConnectionObjectIsTypeIOConnection(c) &&
+        kConnectionObjectStateEstablished == ConnectionObjectGetState(c)) {
+      n++;
+    }
+  }
+  return n;
+}
 
 static void publish_state(uint8_t state) {
   s_conn_state = state;
@@ -164,18 +191,26 @@ EipStatus ApplicationInitialization(void) {
 
 void HandleApplication(void) {
   vrio_shm_heartbeat(s_shm);
+  const uint16_t n = count_io_connections();
+  if (n != s_io_conn_count) {
+    s_io_conn_count = n;
+    publish_state(s_conn_state);
+  }
 }
 
 void CheckIoConnectionEvent(unsigned int output_assembly_id,
                             unsigned int input_assembly_id,
                             IoConnectionEvent io_connection_event) {
-  (void) input_assembly_id;
   const bool owner = (output_assembly_id == s_conf.out_instance);
+  static const char *const names[] = {"opened", "timed out", "closed"};
+  printf("vrio: io connection %s (O->T %u, T->O %u)\n",
+         (unsigned)io_connection_event < 3 ? names[io_connection_event] : "?",
+         output_assembly_id, input_assembly_id);
 
   switch (io_connection_event) {
     case kIoConnectionEventOpened:
       vrio_shm_inc_forward_open(s_shm);
-      s_io_conn_count++;
+      s_io_conn_count = count_io_connections();
       if (owner) {
         /* Start from all-OFF; RUN only after the first Run header. Reset the
          * stack's Run/Idle state so that header triggers RunIdleChanged. */
@@ -188,7 +223,6 @@ void CheckIoConnectionEvent(unsigned int output_assembly_id,
       break;
     case kIoConnectionEventTimedOut:
       vrio_shm_inc_timeout(s_shm);
-      if (s_io_conn_count > 0) s_io_conn_count--;
       if (owner) {
         g_run_idle_state = 0;
         clear_outputs();
@@ -198,11 +232,10 @@ void CheckIoConnectionEvent(unsigned int output_assembly_id,
       }
       break;
     case kIoConnectionEventClosed:
-      if (s_io_conn_count > 0) s_io_conn_count--;
       if (owner) {
         g_run_idle_state = 0;
         clear_outputs();
-        publish_state(CONN_NONE);
+        publish_state(CONN_TIMEOUT == s_conn_state ? CONN_TIMEOUT : CONN_NONE);
       } else {
         publish_state(s_conn_state);
       }
