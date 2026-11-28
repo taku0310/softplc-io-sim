@@ -1,8 +1,22 @@
 diff --git a/source/src/cip/cipioconnection.c b/source/src/cip/cipioconnection.c
-index a9a1de4..91c46fd 100644
+index a9a1de4..6b923c3 100644
 --- a/source/src/cip/cipioconnection.c
 +++ b/source/src/cip/cipioconnection.c
-@@ -685,16 +685,11 @@ EipUint16 HandleConfigData(CipConnectionObject *connection_object) {
+@@ -669,7 +669,12 @@ EipUint16 HandleConfigData(CipConnectionObject *connection_object) {
+       CipByteArray *attribute_three_data =
+         (CipByteArray *) attribute_three->data;
+       OPENER_ASSERT(NULL != attribute_three_data);
+-      if(attribute_three_data->length != g_config_data_length) {
++      if(0 == attribute_three_data->length) {
++        /* vrio: a zero-length config assembly means config data is discarded
++         * (see below), so there is nothing to compare against. Accept it, as
++         * the emulated device must accept config data on Input Only / Listen
++         * Only connections opened alongside the Exclusive Owner. */
++      } else if(attribute_three_data->length != g_config_data_length) {
+         connection_manager_status =
+           kConnectionManagerExtendedStatusCodeErrorOwnershipConflict;
+         OPENER_TRACE_INFO(
+@@ -685,16 +690,11 @@ EipUint16 HandleConfigData(CipConnectionObject *connection_object) {
          }
        }
      } else {
