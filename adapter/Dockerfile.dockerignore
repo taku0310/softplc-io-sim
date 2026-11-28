@@ -1,0 +1,5 @@
+# Used by BuildKit for adapter/Dockerfile only.
+*
+!adapter/
+adapter/build/
+adapter/build-opener/

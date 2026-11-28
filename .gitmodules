@@ -1,0 +1,3 @@
+[submodule "adapter/third_party/OpENer"]
+	path = adapter/third_party/OpENer
+	url = https://github.com/EIPStackGroup/OpENer.git

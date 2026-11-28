@@ -1,0 +1,26 @@
+diff --git a/source/src/cip/cipioconnection.c b/source/src/cip/cipioconnection.c
+index a9a1de4..91c46fd 100644
+--- a/source/src/cip/cipioconnection.c
++++ b/source/src/cip/cipioconnection.c
+@@ -685,16 +685,11 @@ EipUint16 HandleConfigData(CipConnectionObject *connection_object) {
+         }
+       }
+     } else {
+-      /* put the data on the configuration assembly object with the current
+-         design this can be done rather efficiently */
+-      if( kEipStatusOk !=
+-          NotifyAssemblyConnectedDataReceived(config_instance,
+-                                              g_config_data_buffer,
+-                                              g_config_data_length) ) {
+-        OPENER_TRACE_WARN("Configuration data was invalid\n");
+-        connection_manager_status =
+-          kConnectionManagerExtendedStatusCodeInvalidConfigurationApplicationPath;
+-      }
++      /* vrio: accept configuration data of any length and discard it.
++       * The emulated adapter has no configurable parameters, so the data is
++       * neither copied into the config assembly nor length-checked. */
++      OPENER_TRACE_INFO("Configuration data (%u bytes) accepted and discarded\n",
++                        g_config_data_length);
+     }
+   }
+   return connection_manager_status;
