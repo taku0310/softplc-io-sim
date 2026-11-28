@@ -99,12 +99,9 @@ def test_compose_per_device():
         assert s["depends_on"] == {
             f"{d.name}-adapter": {"condition": "service_started", "restart": True}
         }
-    net = c["networks"]["vrio_net"]
-    assert net["driver"] == "macvlan"
-    assert net["driver_opts"]["parent"] == "${VRIO_PARENT_IF}"
-    assert net["ipam"]["config"][0]["subnet"] == "${VRIO_SUBNET:-192.168.250.0/24}"
-    # explicit gateway so docker does not reserve .1 (the device IP) for itself
-    assert net["ipam"]["config"][0]["gateway"] == "${VRIO_GATEWAY:-192.168.250.254}"
+    # The macvlan network is created once outside compose (scripts/create-network.sh)
+    # so the Soft PLC container can join it too, and it survives `down`.
+    assert c["networks"]["vrio_net"] == {"external": True, "name": "${VRIO_NETWORK:-vrio_net}"}
 
 
 def test_generate_paths_and_determinism(tmp_path):

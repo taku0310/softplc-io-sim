@@ -264,3 +264,7 @@ OIPから見た向きで割り付ける。各領域はアドレス0から始ま�
 - 生成ツールは `tools/generate` ではなく `tools/vrio_gen`（`python -m vrio_gen`）。テスト用スキャナは `tools/scanner` ではなく `tools/vrio_scanner`。Python パッケージ名として import できるようにするため
 - macvlan ネットワークにゲートウェイ（`VRIO_GATEWAY`、既定 192.168.250.254）を明示する。Docker の IPAM がサブネット先頭（192.168.250.1）をゲートウェイとして予約するのを防ぐため。実際のルータは不要
 - service は adapter のハートビートを監視し、1 秒止まると PLC 出力（Discrete Input）を全 0 にし、3 秒止まると終了する（再起動ポリシーで adapter の新しいネットワーク名前空間と共有メモリに付け直す）。service は起動時に共有メモリの入力値を読み込み、再起動しても PLC 入力を保つ
+- PLC（NX502）はハードウェアではなく、Soft PLC として仮想Remote IO と同じ Linux PC 上のコンテナで動く（2026-11-28 ユーザー回答）。これに合わせて次のようにした
+  - macvlan ネットワークは compose で作らず、`scripts/create-network.sh` で 1 回だけ作る外部ネットワーク（既定名 `vrio_net`、`.env` の `VRIO_NETWORK` で変更可）にした。Soft PLC のコンテナと仮想Remote IO が同じネットワークに入り、仮想Remote IO を止めても（実機モード）ネットワークが残るようにするため
+  - 同じ macvlan ネットワーク上のコンテナ同士は直接通信できるので、Soft PLC コンテナを `vrio_net` に入れれば追加設定なしで仮想Remote IO（192.168.250.1）に届く。実機モードでは同じネットワーク経由で物理ネットワーク上の実機 NX-EIC202 に届く。Soft PLC を `network_mode: host` で動かす場合だけ、ホスト側に macvlan のサブインタフェースが要る
+  - 検証：同じ `vrio_net` 上の別コンテナ（192.168.250.20）から、ListIdentity、Forward Open、出力→Modbus Discrete Input（12 ms）、Modbus Coil→入力（8 ms）を確認した
