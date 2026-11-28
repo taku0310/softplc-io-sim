@@ -15,4 +15,6 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     fi; \
     pip install --no-cache-dir . && rm -f /tmp/ca.pem
 EXPOSE 502/tcp
-ENTRYPOINT ["python", "-m", "vrio_service"]
+# CMD, not ENTRYPOINT: the compose files give the full command
+# (python -m vrio_service --conf ... --csv ...).
+CMD ["python", "-m", "vrio_service"]

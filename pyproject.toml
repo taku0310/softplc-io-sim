@@ -21,6 +21,12 @@ where = ["tools", "service"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+pythonpath = ["tools", "service"]
+markers = [
+    "integration: end-to-end tests against the docker containers (run via scripts/itest.sh)",
+    "host_control: integration tests that run docker compose on the host",
+]
+addopts = "-m 'not integration'"
 
 [tool.setuptools.package-data]
 vrio_service = ["static/*"]
