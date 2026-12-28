@@ -22,6 +22,7 @@ from collections.abc import Sequence
 
 from pymodbus.constants import ExcCodes
 from pymodbus.server import ModbusTcpServer
+from pymodbus.server.requesthandler import ServerRequestHandler
 from pymodbus.simulator import DataType, SimData, SimDevice
 
 from .iostate import IoState
@@ -86,6 +87,26 @@ class IoContext:
         return None
 
 
+class IoRequestHandler(ServerRequestHandler):
+    """One client. Reports when a client that had written the PLC inputs is gone."""
+
+    def __init__(self, server: ModbusTcpServer, state: IoState):
+        super().__init__(server, server.trace_packet, server.trace_pdu, server.trace_connect)
+        self._state = state
+        self._wrote = False
+
+    async def handle_request(self, pdu, addr=None) -> None:
+        before = self._state.modbus_writes()
+        await super().handle_request(pdu, addr)  # does not yield, so any new write is this client's
+        self._wrote = self._wrote or self._state.modbus_writes() != before
+
+    def callback_disconnected(self, exc: Exception | None) -> None:
+        super().callback_disconnected(exc)
+        if self._wrote:
+            self._wrote = False
+            self._state.count_writer_disconnect()
+
+
 def build_server(state: IoState, host: str = "0.0.0.0", port: int = 502) -> ModbusTcpServer:
     placeholder = SimDevice(0, simdata=[SimData(0, count=1, values=0, datatype=DataType.REGISTERS)])
     server = ModbusTcpServer(placeholder, address=(host, port))
@@ -95,6 +116,7 @@ def build_server(state: IoState, host: str = "0.0.0.0", port: int = 502) -> Modb
     if not hasattr(server, "context"):
         raise RuntimeError("unsupported pymodbus: ModbusTcpServer has no 'context' attribute")
     server.context = IoContext(state)
+    server.callback_new_connection = lambda: IoRequestHandler(server, state)
     return server
 
 

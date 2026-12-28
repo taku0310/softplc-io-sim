@@ -37,9 +37,13 @@ class Writer:
             self._modbus.clear_coils()
             time.sleep(0.1)
 
-    def stop(self):
+    def pause(self):
+        """Stop writing but stay connected, like a simulator that hangs."""
         self._stop.set()
         self._thread.join()
+
+    def stop(self):
+        self.pause()
         self._modbus.close()
 
 
@@ -115,7 +119,7 @@ def test_same_value_writes_keep_connection(running):
 def test_dropped_when_writes_stop(running, scanner, measure):
     writer, _conn = running
     assert not outputs_off()
-    writer.stop()
+    writer.pause()
     _, t = wait_until(lambda: status()["conn_state_label"] != "run" and outputs_off(), 2, 0.02, "dropped")
     measure(f"last write to outputs OFF: {t:.2f} s")
     assert t > 0.8
@@ -132,3 +136,21 @@ def test_service_stopped_drops_connection(running, measure):
                    "T->O stopped")
     finally:
         compose("start", "service-timeout")
+
+
+def test_quick_restart_of_writer_drops_connection(running, scanner, measure):
+    """Stop and start again within the timeout: the PLC must still see the Remote IO go away."""
+    writer, _conn = running
+    before = status()["forward_open_count"]
+    t0 = time.monotonic()
+    writer.stop()
+    again = Writer()
+    try:
+        _, t = wait_until(lambda: status()["conn_state_label"] != "run" and outputs_off(), 0.5, 0.01, "dropped")
+        measure(f"writer restarted to outputs OFF: {time.monotonic() - t0:.2f} s")
+        assert_refused(scanner)
+        time.sleep(0.8)
+        scanner.forward_open("owner", rpi_ms=10)
+        assert status()["forward_open_count"] == before + 1
+    finally:
+        again.stop()

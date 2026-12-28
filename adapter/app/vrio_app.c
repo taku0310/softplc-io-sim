@@ -164,7 +164,8 @@ EipStatus ApplicationInitialization(void) {
   if (0 != vrio_link_parse_timeout(getenv("VRIO_INPUT_TIMEOUT_MS"), &timeout_ms)) {
     return fatal("VRIO_INPUT_TIMEOUT_MS must be a whole number from 0 to 3600000");
   }
-  vrio_link_init(&s_link, timeout_ms, vrio_shm_input_writes(s_shm));
+  vrio_link_init(&s_link, timeout_ms, vrio_shm_input_writes(s_shm),
+                 vrio_shm_writer_disconnects(s_shm));
   s_accepts = (0 == timeout_ms);
   if (!s_accepts) {
     printf("vrio: no PLC connection until the inputs are written over Modbus "
@@ -210,6 +211,7 @@ bool VrioAcceptsConnections(void) {
 /* Input writes stopped or came back: drop, or allow, the PLC's connections. */
 static void update_link(void) {
   const bool accepts = vrio_link_update(&s_link, vrio_shm_input_writes(s_shm),
+                                        vrio_shm_writer_disconnects(s_shm),
                                         vrio_shm_now_ms());
   if (accepts == s_accepts) {
     return;
@@ -218,7 +220,7 @@ static void update_link(void) {
   if (accepts) {
     printf("vrio: inputs are being written, PLC connections allowed\n");
   } else {
-    printf("vrio: no input write for %lu ms, PLC connections closed\n",
+    printf("vrio: writer disconnected or no input write for %lu ms, PLC connections closed\n",
            (unsigned long)s_link.timeout_ms);
     CloseAllConnections();
   }

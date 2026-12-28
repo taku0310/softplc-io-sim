@@ -17,7 +17,7 @@ enum {
     OFF_MAGIC = 0, OFF_VERSION = 4, OFF_IN_SIZE = 6, OFF_OUT_SIZE = 8,
     OFF_OUT_SEQ = 12, OFF_OUT = 16, OFF_IN_SEQ = 80, OFF_IN = 84,
     OFF_STATUS_SEQ = 148, OFF_STATUS = 152, OFF_ADAPTER_HB = 172,
-    OFF_SERVICE_HB = 176, OFF_INPUT_WRITES = 180, STATUS_LEN = 20
+    OFF_SERVICE_HB = 176, OFF_INPUT_WRITES = 180, OFF_WRITER_DISCONNECTS = 184, STATUS_LEN = 20
 };
 
 /* Cross-language contract pins (docs/shm-layout.md). Status block is
@@ -25,7 +25,7 @@ enum {
 _Static_assert(OFF_OUT + VRIO_AREA_MAX == OFF_IN_SEQ, "out area end");
 _Static_assert(OFF_IN + VRIO_AREA_MAX == OFF_STATUS_SEQ, "in area end");
 _Static_assert(OFF_STATUS + STATUS_LEN == OFF_ADAPTER_HB, "status block end");
-_Static_assert(OFF_INPUT_WRITES + 4 <= VRIO_SHM_SIZE, "fits in 256");
+_Static_assert(OFF_WRITER_DISCONNECTS + 4 <= VRIO_SHM_SIZE, "fits in 256");
 
 #define READ_TRIES 16
 
@@ -169,4 +169,8 @@ void vrio_shm_heartbeat(VrioShm *s) {
 
 uint32_t vrio_shm_input_writes(VrioShm *s) {
     return __atomic_load_n(u32p(s, OFF_INPUT_WRITES), __ATOMIC_ACQUIRE);
+}
+
+uint32_t vrio_shm_writer_disconnects(VrioShm *s) {
+    return __atomic_load_n(u32p(s, OFF_WRITER_DISCONNECTS), __ATOMIC_ACQUIRE);
 }

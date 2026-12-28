@@ -107,6 +107,17 @@ def test_write_in_recovers_from_odd_seq(pair):
     assert s.read_in() == bytes(range(11, 21))
 
 
+def test_writer_disconnects_offset(tmp_path):
+    path = str(tmp_path / "vrio-disc")
+    writer = create_for_test(path)
+    shm = SharedIo.open(path, 1.0)
+    shm.count_writer_disconnect()
+    assert bytes(writer.m[184:188]) == b"\x01\x00\x00\x00"
+    assert shm.writer_disconnects() == 1
+    shm.close()
+    writer.close()
+
+
 def test_input_writes_offset_and_wrap(tmp_path):
     path = str(tmp_path / "vrio-count")
     writer = create_for_test(path)

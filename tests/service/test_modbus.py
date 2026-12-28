@@ -303,3 +303,33 @@ async def test_panel_write_not_counted(env, client):
     state.set_override(8, True, True)
     state.set_modbus_input(9, True)
     assert shm.input_writes() == 0
+
+
+# --- writer_disconnects: the adapter drops the PLC at once when a writer hangs up -
+
+
+async def second_client(client):
+    c = AsyncModbusTcpClient("127.0.0.1", port=client.comm_params.port)
+    await c.connect()
+    assert c.connected
+    return c
+
+
+async def test_writer_disconnect_counted_once(env, client):
+    _, shm, _ = env
+    c = await second_client(client)
+    await c.write_registers(0, [0] * 5, device_id=1)
+    await c.write_registers(0, [0] * 5, device_id=1)
+    assert shm.writer_disconnects() == 0
+    c.close()
+    assert await wait_for(lambda: shm.writer_disconnects() == 1)
+
+
+async def test_disconnect_without_accepted_write_not_counted(env, client):
+    _, shm, _ = env
+    c = await second_client(client)
+    await c.read_input_registers(0, count=4, device_id=1)
+    assert (await c.write_registers(5, [0], device_id=1)).isError()
+    c.close()
+    await asyncio.sleep(0.1)
+    assert shm.writer_disconnects() == 0
