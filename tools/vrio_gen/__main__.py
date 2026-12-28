@@ -12,10 +12,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vrio_gen", description="Generate files from io_list/*.yaml")
     ap.add_argument("--io-dir", default="io_list", type=Path)
     ap.add_argument("--out-dir", default="generated", type=Path)
+    ap.add_argument("--build-context", default="..", metavar="PATH",
+                    help="path to this repository as seen from --out-dir, written to "
+                         "docker-compose.yml as the image build context (default: ..)")
     ap.add_argument("--check", action="store_true", help="exit 1 if generated files are stale")
     args = ap.parse_args(argv)
     try:
-        files = generate(args.io_dir, args.out_dir)
+        files = generate(args.io_dir, args.out_dir, args.build_context)
     except IoListError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

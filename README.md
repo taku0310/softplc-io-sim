@@ -89,6 +89,12 @@ python -m vrio_gen            # generated/ を更新
 python -m vrio_gen --check    # 生成物が古ければ終了コード1
 ```
 
+IOリストを別のリポジトリに置くときは、`--io-dir` と `--out-dir` に加えて、出力先から見たこのリポジトリの場所を `--build-context` で渡す（`docker-compose.yml` のビルド元になる）。`--check` にも同じ引数を付ける。
+
+```bash
+python -m vrio_gen --io-dir machine/io_list --out-dir machine/generated --build-context ../../softplc-io-sim
+```
+
 `generated/` は自動生成で、手で編集しない。デバイスごとに `adapter.conf`、`modbus_map.csv`、`modbus_map.md` が、全体で `docker-compose.yml` ができる。
 
 ## 起動
@@ -131,8 +137,12 @@ docker compose -f generated/docker-compose.yml --env-file .env up -d
 
 - PLC入力は Coil、PLC出力は Discrete Input
 - アドレスは `byte*8+bit`、Unit ID は問わない
-- Idle 時、タイムアウト時、接続クローズ時は、PLC 出力を全ビット 0 にする。adapter のハートビートが 1 秒以上止まっている間も、Discrete Input は全ビット 0 を返す
-- Coil の読み出しは、Modbus またはパネルで最後に書いた値を返す。固定値（fixed）やパネルの強制（override）を反映した、実際に PLC に送っている値ではない。実際の値はパネルか `/api/state` の `inputs` で見る
+- レジスタでも読み書きできる。PLC入力は保持レジスタ（FC3 で読み、FC16 で書く）、PLC出力は入力レジスタ（FC4 で読む）
+  - 1 レジスタに 2 バイトを入れ、番号の小さいバイトを下位に置く。byte `b`、bit `n` はレジスタ `b/2`（切り捨て）のビット `(b を 2 で割った余り)*8+n`
+  - 保持レジスタと Coil は同じ値を見る。FC16 は、範囲を 1 つでも外れたら何も書かない
+  - FC6、FC22、FC23 には対応しない（Illegal Function を返す）
+- Idle 時、タイムアウト時、接続クローズ時は、PLC 出力を全ビット 0 にする。adapter のハートビートが 1 秒以上止まっている間も、Discrete Input と入力レジスタは全ビット 0 を返す
+- Coil と保持レジスタの読み出しは、Modbus またはパネルで最後に書いた値を返す。固定値（fixed）やパネルの強制（override）を反映した、実際に PLC に送っている値ではない。実際の値はパネルか `/api/state` の `inputs` で見る
 - service を再起動しても、PLC 入力は再起動前の値を保つ（起動時に共有メモリの値を読み込む。強制は解除される）
 
 ## テスト
