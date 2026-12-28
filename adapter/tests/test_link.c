@@ -45,6 +45,16 @@ static void waits_until_writes_have_lasted(void) {
     CHECK(vrio_link_update(&l, 9, 2510));
 }
 
+/* One write followed by silence is not a running simulator. */
+static void single_write_is_not_enough(void) {
+    VrioLink l;
+    vrio_link_init(&l, 10000, 5);
+    CHECK(!vrio_link_update(&l, 6, 2000));
+    CHECK(!vrio_link_update(&l, 6, 2500));
+    CHECK(!vrio_link_update(&l, 6, 9000));
+    CHECK(vrio_link_update(&l, 7, 9100));
+}
+
 static void waits_again_after_a_stop(void) {
     VrioLink l;
     vrio_link_init(&l, 1000, 5);
@@ -60,16 +70,17 @@ static void expires(void) {
     VrioLink l;
     vrio_link_init(&l, 1000, 5);
     CHECK(!vrio_link_update(&l, 6, 2000));
-    CHECK(vrio_link_update(&l, 6, 2999));
-    CHECK(!vrio_link_update(&l, 6, 3000));
-    CHECK(!vrio_link_update(&l, 6, 3001));
+    CHECK(vrio_link_update(&l, 7, 2500));
+    CHECK(vrio_link_update(&l, 7, 3499));
+    CHECK(!vrio_link_update(&l, 7, 3500));
+    CHECK(!vrio_link_update(&l, 7, 3501));
 }
 
 static void count_wraps(void) {
     VrioLink l;
     vrio_link_init(&l, 1000, 0xFFFFFFFFu);
     vrio_link_update(&l, 0, 10);
-    CHECK(vrio_link_update(&l, 0, 510));
+    CHECK(vrio_link_update(&l, 1, 510));
 }
 
 int main(void) {
@@ -77,6 +88,7 @@ int main(void) {
     disabled_always_true();
     refuses_until_first_write();
     waits_until_writes_have_lasted();
+    single_write_is_not_enough();
     waits_again_after_a_stop();
     expires();
     count_wraps();

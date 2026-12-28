@@ -33,5 +33,5 @@ bool vrio_link_update(VrioLink *l, uint32_t count, uint64_t now_ms) {
     } else if (now_ms - l->last_write_ms >= l->timeout_ms) {
         l->written = false;
     }
-    return l->written && now_ms - l->first_write_ms >= VRIO_LINK_SETTLE_MS;
+    return l->written && l->last_write_ms - l->first_write_ms >= VRIO_LINK_SETTLE_MS;
 }

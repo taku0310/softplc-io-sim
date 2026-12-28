@@ -91,12 +91,16 @@ def test_refused_before_first_write(fresh, scanner):
     m = Modbus(TIMEOUT_HOST)
     try:
         m.clear_coils()
-        time.sleep(0.1)
-        assert_refused(scanner)  # the writes have not lasted long enough
-        time.sleep(0.6)
-        scanner.forward_open("owner", rpi_ms=10).wait_input(lambda d: len(d) == 10, 1)
+        time.sleep(0.7)
+        assert_refused(scanner)  # one write is not a running simulator
     finally:
         m.close()
+    writer = Writer()
+    try:
+        time.sleep(0.8)
+        scanner.forward_open("owner", rpi_ms=10).wait_input(lambda d: len(d) == 10, 1)
+    finally:
+        writer.stop()
 
 
 def test_same_value_writes_keep_connection(running):
