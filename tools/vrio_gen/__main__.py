@@ -17,6 +17,8 @@ def main(argv: list[str] | None = None) -> int:
                          "docker-compose.yml as the image build context (default: ..)")
     ap.add_argument("--check", action="store_true", help="exit 1 if generated files are stale")
     args = ap.parse_args(argv)
+    if not args.build_context:
+        ap.error("--build-context must not be empty")
     try:
         files = generate(args.io_dir, args.out_dir, args.build_context)
     except IoListError as e:

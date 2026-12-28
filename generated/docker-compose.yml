@@ -3,7 +3,7 @@ services:
   eic202-line1-adapter:
     image: vrio-adapter:latest
     build:
-      context: ..
+      context: ".."
       dockerfile: adapter/Dockerfile
     restart: unless-stopped
     ipc: shareable
@@ -18,7 +18,7 @@ services:
   eic202-line1-service:
     image: vrio-service:latest
     build:
-      context: ..
+      context: ".."
       dockerfile: service/Dockerfile
     restart: unless-stopped
     network_mode: service:eic202-line1-adapter

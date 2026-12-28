@@ -6,6 +6,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
 import yaml
 
 from vrio_gen.emit import (
@@ -80,6 +81,24 @@ def build_contexts(compose_text):
 
 def test_build_context_default():
     assert build_contexts(emit_compose([dev()])) == {".."}
+
+
+@pytest.mark.parametrize("path, written", [
+    ("/srv/parts #1/sim", "/srv/parts #1/sim"),
+    ("/srv/a: b/sim", "/srv/a: b/sim"),
+    ("/srv/$HOME/部品", "/srv/$$HOME/部品"),  # compose reads $$ as a literal $
+])
+def test_build_context_special_characters(path, written):
+    assert build_contexts(emit_compose([dev()], path)) == {written}
+
+
+def test_build_context_empty_is_refused(tmp_path):
+    (tmp_path / "io_list").mkdir()
+    shutil.copy(SAMPLE, tmp_path / "io_list" / "sample.yaml")
+    r = run_cli("--build-context", "", cwd=tmp_path)
+    assert r.returncode == 2
+    assert "--build-context" in r.stderr
+    assert not (tmp_path / "generated").exists()
 
 
 def test_build_context_option(tmp_path):

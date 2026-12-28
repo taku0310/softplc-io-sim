@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import ipaddress
 from pathlib import Path
 
@@ -103,6 +104,11 @@ def emit_modbus_md(d: Device) -> str:
     return "\n".join(out) + "\n"
 
 
+def _compose_str(value: str) -> str:
+    """A quoted YAML scalar. Compose expands $, so a literal one is written $$."""
+    return json.dumps(value.replace("$", "$$"), ensure_ascii=False)
+
+
 def emit_compose(devices: list[Device], build_context: str = "..") -> str:
     L = [
         f"# {_note('io_list/*.yaml')}",
@@ -116,7 +122,7 @@ def emit_compose(devices: list[Device], build_context: str = "..") -> str:
             f"  {a}:",
             "    image: vrio-adapter:latest",
             "    build:",
-            f"      context: {build_context}",
+            f"      context: {_compose_str(build_context)}",
             "      dockerfile: adapter/Dockerfile",
             "    restart: unless-stopped",
             "    ipc: shareable",
@@ -131,7 +137,7 @@ def emit_compose(devices: list[Device], build_context: str = "..") -> str:
             f"  {d.name}-service:",
             "    image: vrio-service:latest",
             "    build:",
-            f"      context: {build_context}",
+            f"      context: {_compose_str(build_context)}",
             "      dockerfile: service/Dockerfile",
             "    restart: unless-stopped",
             f"    network_mode: service:{a}",
