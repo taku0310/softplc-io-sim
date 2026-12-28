@@ -32,29 +32,52 @@ static void refuses_until_first_write(void) {
     vrio_link_init(&l, 1000, 5);
     CHECK(!vrio_link_update(&l, 5, 0));
     CHECK(!vrio_link_update(&l, 5, 5000));
-    CHECK(vrio_link_update(&l, 6, 5010));
+    CHECK(!vrio_link_update(&l, 6, 5010));
+}
+
+/* The first values a starting simulator writes may not be real yet. */
+static void waits_until_writes_have_lasted(void) {
+    VrioLink l;
+    vrio_link_init(&l, 1000, 5);
+    CHECK(!vrio_link_update(&l, 6, 2000));
+    CHECK(!vrio_link_update(&l, 7, 2499));
+    CHECK(vrio_link_update(&l, 8, 2500));
+    CHECK(vrio_link_update(&l, 9, 2510));
+}
+
+static void waits_again_after_a_stop(void) {
+    VrioLink l;
+    vrio_link_init(&l, 1000, 5);
+    vrio_link_update(&l, 6, 2000);
+    CHECK(vrio_link_update(&l, 7, 2500));
+    CHECK(!vrio_link_update(&l, 7, 3500));
+    CHECK(!vrio_link_update(&l, 8, 9000));
+    CHECK(!vrio_link_update(&l, 9, 9499));
+    CHECK(vrio_link_update(&l, 10, 9500));
 }
 
 static void expires(void) {
     VrioLink l;
     vrio_link_init(&l, 1000, 5);
-    CHECK(vrio_link_update(&l, 6, 2000));
+    CHECK(!vrio_link_update(&l, 6, 2000));
     CHECK(vrio_link_update(&l, 6, 2999));
     CHECK(!vrio_link_update(&l, 6, 3000));
     CHECK(!vrio_link_update(&l, 6, 3001));
-    CHECK(vrio_link_update(&l, 7, 9000));
 }
 
 static void count_wraps(void) {
     VrioLink l;
     vrio_link_init(&l, 1000, 0xFFFFFFFFu);
-    CHECK(vrio_link_update(&l, 0, 10));
+    vrio_link_update(&l, 0, 10);
+    CHECK(vrio_link_update(&l, 0, 510));
 }
 
 int main(void) {
     timeout_parse();
     disabled_always_true();
     refuses_until_first_write();
+    waits_until_writes_have_lasted();
+    waits_again_after_a_stop();
     expires();
     count_wraps();
     if (g_fail) fprintf(stderr, "%d failures\n", g_fail);

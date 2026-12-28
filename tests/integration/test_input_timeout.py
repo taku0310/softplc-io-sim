@@ -61,7 +61,7 @@ def running(fresh, scanner):
     """(writer, connection): inputs written, PLC connected in Run with all outputs ON."""
     writer = Writer()
     try:
-        time.sleep(0.2)
+        time.sleep(0.8)  # the writes must last 0.5 s first
         conn = scanner.forward_open("owner", rpi_ms=10)
         conn.set_output(b"\xff" * 8)
         conn.set_run(True)
@@ -92,6 +92,8 @@ def test_refused_before_first_write(fresh, scanner):
     try:
         m.clear_coils()
         time.sleep(0.1)
+        assert_refused(scanner)  # the writes have not lasted long enough
+        time.sleep(0.6)
         scanner.forward_open("owner", rpi_ms=10).wait_input(lambda d: len(d) == 10, 1)
     finally:
         m.close()

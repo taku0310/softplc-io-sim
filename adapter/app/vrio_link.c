@@ -18,6 +18,7 @@ int vrio_link_parse_timeout(const char *text, uint32_t *timeout_ms) {
 void vrio_link_init(VrioLink *l, uint32_t timeout_ms, uint32_t count) {
     l->timeout_ms = timeout_ms;
     l->count = count;
+    l->first_write_ms = 0;
     l->last_write_ms = 0;
     l->written = false;
 }
@@ -26,10 +27,11 @@ bool vrio_link_update(VrioLink *l, uint32_t count, uint64_t now_ms) {
     if (l->timeout_ms == 0) return true;
     if (count != l->count) {
         l->count = count;
+        if (!l->written) l->first_write_ms = now_ms;
         l->last_write_ms = now_ms;
         l->written = true;
     } else if (now_ms - l->last_write_ms >= l->timeout_ms) {
         l->written = false;
     }
-    return l->written;
+    return l->written && now_ms - l->first_write_ms >= VRIO_LINK_SETTLE_MS;
 }
