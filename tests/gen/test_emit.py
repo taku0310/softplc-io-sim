@@ -208,3 +208,10 @@ def test_committed_generated_is_current():
 
 def test_md_notes_coil_read_semantics():
     assert "最後に書いた値" in emit_modbus_md(dev())
+
+
+def test_compose_input_timeout():
+    services = yaml.safe_load(emit_compose([dev()]))["services"]
+    adapter = services["eic202-line1-adapter"]["environment"]
+    assert adapter["VRIO_INPUT_TIMEOUT_MS"] == "${VRIO_INPUT_TIMEOUT_MS:-0}"
+    assert "environment" not in services["eic202-line1-service"]

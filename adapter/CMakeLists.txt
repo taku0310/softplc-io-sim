@@ -16,3 +16,7 @@ target_link_libraries(vrio_unit_bin vrio_c)
 target_compile_definitions(vrio_unit_bin PRIVATE
   GENERATED_CONF="${CMAKE_CURRENT_SOURCE_DIR}/../generated/eic202-line1/adapter.conf")
 add_test(NAME vrio_unit COMMAND vrio_unit_bin)
+
+add_executable(vrio_link_test tests/test_link.c app/vrio_link.c)
+target_include_directories(vrio_link_test PRIVATE app)
+add_test(NAME vrio_link COMMAND vrio_link_test)

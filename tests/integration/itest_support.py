@@ -10,6 +10,8 @@ from pathlib import Path
 from pymodbus.client import ModbusTcpClient
 
 HOST = os.environ.get("VRIO_HOST", "172.30.250.10")
+# The same device with VRIO_INPUT_TIMEOUT_MS=1000
+TIMEOUT_HOST = os.environ.get("VRIO_TIMEOUT_HOST", "172.30.250.11")
 MODBUS_PORT = int(os.environ.get("VRIO_MODBUS_PORT", "502"))
 PANEL_URL = os.environ.get("VRIO_PANEL_URL", f"http://{HOST}:8080").rstrip("/")
 COMPOSE_FILE = os.environ.get("VRIO_COMPOSE_FILE",
@@ -24,13 +26,13 @@ N_COIL = 80   # PLC inputs: 10 bytes
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def panel_state() -> dict:
-    with _opener.open(PANEL_URL + "/api/state", timeout=2) as r:
+def panel_state(url: str = PANEL_URL) -> dict:
+    with _opener.open(url + "/api/state", timeout=2) as r:
         return json.load(r)
 
 
-def panel_status() -> dict:
-    return panel_state()["status"]
+def panel_status(url: str = PANEL_URL) -> dict:
+    return panel_state(url)["status"]
 
 
 def wait_until(pred, timeout_s: float, interval_s: float = 0.002, what: str = "condition"):
@@ -46,10 +48,10 @@ def wait_until(pred, timeout_s: float, interval_s: float = 0.002, what: str = "c
 
 
 class Modbus:
-    def __init__(self):
-        self.client = ModbusTcpClient(HOST, port=MODBUS_PORT, timeout=2)
+    def __init__(self, host: str = HOST):
+        self.client = ModbusTcpClient(host, port=MODBUS_PORT, timeout=2)
         if not self.client.connect():
-            raise RuntimeError(f"cannot connect to Modbus {HOST}:{MODBUS_PORT}")
+            raise RuntimeError(f"cannot connect to Modbus {host}:{MODBUS_PORT}")
 
     def di(self) -> list[bool]:
         r = self.client.read_discrete_inputs(0, count=N_DI, device_id=1)

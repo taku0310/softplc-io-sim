@@ -273,3 +273,33 @@ async def test_odd_size_area(tmp_path):
         await server.shutdown()
         shm.close()
         writer.close()
+
+
+# --- input_writes: the adapter drops the PLC when accepted Modbus writes stop -
+
+
+async def test_modbus_write_counted(env, client):
+    _, shm, _ = env
+    assert shm.input_writes() == 0
+    await client.write_coil(8, True, device_id=1)
+    assert shm.input_writes() == 1
+    await client.write_coils(0, [False] * 8, device_id=1)
+    assert shm.input_writes() == 2
+    await client.write_registers(0, [0] * 5, device_id=1)
+    await client.write_registers(0, [0] * 5, device_id=1)  # same values count too
+    assert shm.input_writes() == 4
+
+
+async def test_rejected_write_not_counted(env, client):
+    _, shm, _ = env
+    assert (await client.write_coil(80, True, device_id=1)).isError()
+    assert (await client.write_registers(5, [0], device_id=1)).isError()
+    assert (await client.write_register(0, 1, device_id=1)).isError()
+    assert shm.input_writes() == 0
+
+
+async def test_panel_write_not_counted(env, client):
+    _, shm, state = env
+    state.set_override(8, True, True)
+    state.set_modbus_input(9, True)
+    assert shm.input_writes() == 0

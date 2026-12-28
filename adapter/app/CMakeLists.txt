@@ -8,7 +8,7 @@ if (OPENER_IS_DLR_DEVICE)
   set( SAMPLE_APP_DLR_ONLY_SRC ethlinkcbs.c )
 endif()
 
-set( VRIO_APP_SRC vrio_app.c vrio_conf.c vrio_shm.c )
+set( VRIO_APP_SRC vrio_app.c vrio_conf.c vrio_link.c vrio_shm.c )
 set_source_files_properties( ${VRIO_APP_SRC} PROPERTIES
   COMPILE_OPTIONS "-Wall;-Wextra" )
 

@@ -22,5 +22,8 @@ void vrio_shm_inc_forward_open(VrioShm *);
 void vrio_shm_inc_timeout(VrioShm *);
 void vrio_shm_touch_rx(VrioShm *);
 void vrio_shm_heartbeat(VrioShm *);
+/* Modbus writes of the inputs so far; wraps around. */
+uint32_t vrio_shm_input_writes(VrioShm *);
+uint64_t vrio_shm_now_ms(void);  /* CLOCK_MONOTONIC */
 
 #endif
