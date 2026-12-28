@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import ipaddress
 from pathlib import Path
 
@@ -41,6 +42,15 @@ def emit_adapter_conf(d: Device) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _register(s: Signal) -> tuple[int, int]:
+    """(register, bit) of a signal: two bytes per register, lower-numbered byte in the low half."""
+    return s.byte // 2, (s.byte % 2) * 8 + s.bit
+
+
+def _oip_address(direction: str, s: Signal) -> str:
+    return f"%{'I' if direction == 'input' else 'Q'}X{s.byte}.{s.bit}"
+
+
 def _rows(d: Device) -> list[tuple[str, str, str, Signal]]:
     # PLC inputs (adapter T->O) are Modbus coils; PLC outputs are discrete inputs.
     rows = [(s.name, "input", "coil", s) for s in d.inputs]
@@ -52,11 +62,13 @@ def emit_modbus_csv(d: Device) -> str:
     buf = io.StringIO()
     buf.write(f"# {_note(_src(d))}\n")
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["name", "direction", "area", "address", "byte", "bit", "desc", "fixed"])
+    w.writerow(["name", "direction", "area", "address", "byte", "bit", "desc", "fixed",
+                "register", "register_bit", "oip_address"])
     for name, direction, area, s in _rows(d):
         w.writerow([
             name, direction, area, s.byte * 8 + s.bit, s.byte, s.bit, s.desc,
             "" if s.fixed is None else s.fixed,
+            *_register(s), _oip_address(direction, s),
         ])
     return buf.getvalue()
 
@@ -76,19 +88,28 @@ def emit_modbus_md(d: Device) -> str:
         "Coilの読み出しは、Modbus/パネルで最後に書いた値を返す（固定値・強制を反映した、"
         "PLCに送っている値ではない）。",
         "",
-        "| 名前 | 方向 | 領域 | アドレス | byte | bit | 説明 | 固定値 |",
-        "|---|---|---|---|---|---|---|---|",
+        "レジスタでも読み書きできる。PLC入力は保持レジスタ（FC3、FC16）、PLC出力は入力レジスタ（FC4）。"
+        "下の表の「レジスタ」は `番号.ビット`。",
+        "",
+        "| 名前 | 方向 | 領域 | アドレス | byte | bit | 説明 | 固定値 | レジスタ | OIP |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, direction, area, s in _rows(d):
         fixed = "" if s.fixed is None else str(s.fixed)
+        reg, reg_bit = _register(s)
         out.append(
             f"| {name} | {direction} | {area} | {s.byte * 8 + s.bit} | {s.byte} | {s.bit} "
-            f"| {_md_cell(s.desc)} | {fixed} |"
+            f"| {_md_cell(s.desc)} | {fixed} | {reg}.{reg_bit} | {_oip_address(direction, s)} |"
         )
     return "\n".join(out) + "\n"
 
 
-def emit_compose(devices: list[Device]) -> str:
+def _compose_str(value: str) -> str:
+    """A quoted YAML scalar. Compose expands $, so a literal one is written $$."""
+    return json.dumps(value.replace("$", "$$"), ensure_ascii=False)
+
+
+def emit_compose(devices: list[Device], build_context: str = "..") -> str:
     L = [
         f"# {_note('io_list/*.yaml')}",
         "services:",
@@ -101,7 +122,7 @@ def emit_compose(devices: list[Device]) -> str:
             f"  {a}:",
             "    image: vrio-adapter:latest",
             "    build:",
-            "      context: ..",
+            f"      context: {_compose_str(build_context)}",
             "      dockerfile: adapter/Dockerfile",
             "    restart: unless-stopped",
             "    ipc: shareable",
@@ -116,7 +137,7 @@ def emit_compose(devices: list[Device]) -> str:
             f"  {d.name}-service:",
             "    image: vrio-service:latest",
             "    build:",
-            "      context: ..",
+            f"      context: {_compose_str(build_context)}",
             "      dockerfile: service/Dockerfile",
             "    restart: unless-stopped",
             f"    network_mode: service:{a}",
@@ -143,7 +164,7 @@ def emit_compose(devices: list[Device]) -> str:
     return "\n".join(L) + "\n"
 
 
-def generate(io_dir: Path, out_dir: Path) -> dict[Path, str]:
+def generate(io_dir: Path, out_dir: Path, build_context: str = "..") -> dict[Path, str]:
     io_dir, out_dir = Path(io_dir), Path(out_dir)
     paths = sorted(io_dir.glob("*.yaml"))
     devices = [load_device(p) for p in paths]
@@ -162,5 +183,5 @@ def generate(io_dir: Path, out_dir: Path) -> dict[Path, str]:
         result[base / "adapter.conf"] = emit_adapter_conf(d)
         result[base / "modbus_map.csv"] = emit_modbus_csv(d)
         result[base / "modbus_map.md"] = emit_modbus_md(d)
-    result[out_dir / "docker-compose.yml"] = emit_compose(devices)
+    result[out_dir / "docker-compose.yml"] = emit_compose(devices, build_context)
     return result

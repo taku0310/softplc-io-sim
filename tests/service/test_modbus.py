@@ -152,3 +152,124 @@ async def test_fc15_writes_shared_memory_once(env, client, monkeypatch):
     assert shm.read_in()[1] & 0x0F == 0x0B
     r = await client.read_coils(8, count=4, device_id=1)
     assert r.bits[:4] == [True, True, False, True]
+
+
+# --- registers: bit n of byte b is register b//2, bit (b%2)*8+n -----------------
+# The sample IO list fixes byte 0 bit 4 to 1, so read_in()[0] always has 0x10.
+
+async def read_regs(client, fc, address, count):
+    call = client.read_holding_registers if fc == 3 else client.read_input_registers
+    return await call(address, count=count, device_id=1)
+
+
+async def test_fc16_byte_order(env, client):
+    _, shm, _ = env
+    r = await client.write_registers(0, [0x0100], device_id=1)
+    assert not r.isError()
+    assert shm.read_in()[0:2] == b"\x10\x01"
+
+
+async def test_fc16_all_zero_keeps_fixed(env, client):
+    _, shm, _ = env
+    r = await client.write_registers(0, [0] * 5, device_id=1)
+    assert not r.isError()
+    assert shm.read_in() == b"\x10" + b"\0" * 9
+
+
+async def test_fc16_last_register(env, client):
+    _, shm, _ = env
+    r = await client.write_registers(4, [0x8001], device_id=1)
+    assert not r.isError()
+    assert shm.read_in()[8:10] == b"\x01\x80"
+
+
+async def test_fc4_mirrors_outputs(env, client):
+    writer, _, state = env
+    writer.write_out(b"\x81\x02" + b"\0" * 5 + b"\x80")
+    state.poll_outputs()
+    r = await read_regs(client, 4, 0, 4)
+    assert not r.isError()
+    assert r.registers == [0x0281, 0, 0, 0x8000]
+
+
+async def test_fc4_zero_when_outputs_invalid(env, client):
+    writer, _, state = env
+    writer.write_out(b"\xff" * 8)
+    state.poll_outputs()
+    state.set_outputs_valid(False)
+    r = await read_regs(client, 4, 0, 4)
+    assert not r.isError()
+    assert r.registers == [0, 0, 0, 0]
+
+
+async def test_fc3_shares_coils(env, client):
+    await client.write_coil(10, True, device_id=1)
+    r = await read_regs(client, 3, 0, 5)
+    assert not r.isError()
+    assert r.registers == [0x0400, 0, 0, 0, 0]
+
+
+async def test_register_range(env, client):
+    _, shm, _ = env
+    before = shm.read_in()
+    for r in (await client.write_registers(4, [0xFFFF, 0xFFFF], device_id=1),
+              await read_regs(client, 3, 5, 1),
+              await read_regs(client, 3, 4, 2),
+              await read_regs(client, 4, 3, 2)):
+        assert r.isError() and r.exception_code == 2
+    assert shm.read_in() == before  # nothing was written, not even the valid register
+
+
+async def test_fc16_is_one_shm_write(env, client, monkeypatch):
+    _, shm, _ = env
+    writes = []
+    real = shm.write_in
+    monkeypatch.setattr(shm, "write_in", lambda d: (writes.append(d), real(d)))
+    r = await client.write_registers(0, [1, 2, 3, 4, 5], device_id=1)
+    assert not r.isError()
+    assert writes == [b"\x11\0\x02\0\x03\0\x04\0\x05\0"]
+
+
+async def test_unsupported_register_functions(env, client):
+    _, shm, _ = env
+    before = shm.read_in()
+    for r in (await client.write_register(0, 1, device_id=1),
+              await client.mask_write_register(address=0, and_mask=0, or_mask=1, device_id=1),
+              await client.readwrite_registers(read_address=0, read_count=1, write_address=0,
+                                               values=[1], device_id=1)):
+        assert r.isError() and r.exception_code == 1
+    assert shm.read_in() == before
+
+
+async def test_override_beats_register(env, client):
+    _, shm, state = env
+    state.set_override(0, True, True)
+    r = await client.write_registers(0, [0], device_id=1)
+    assert not r.isError()
+    assert shm.read_in()[0] == 0x11
+
+
+async def test_odd_size_area(tmp_path):
+    from vrio_service.iostate import IoState
+    from vrio_service.shm import SharedIo, create_for_test
+
+    csv = tmp_path / "empty.csv"
+    csv.write_text("name,direction,area,address,byte,bit,desc,fixed\n")
+    path = str(tmp_path / "vrio-odd")
+    writer = create_for_test(path, in_size=3, out_size=8)
+    shm = SharedIo.open(path, timeout_s=1.0)
+    server = build_server(IoState(shm, csv), "127.0.0.1", 0)
+    await server.serve_forever(background=True)
+    c = AsyncModbusTcpClient("127.0.0.1", port=server.transport.sockets[0].getsockname()[1])
+    try:
+        await c.connect()
+        r = await c.write_registers(0, [0xFFFF, 0xFFFF], device_id=1)
+        assert not r.isError()
+        assert shm.read_in() == b"\xff\xff\xff"
+        r = await read_regs(c, 3, 0, 2)
+        assert r.registers == [0xFFFF, 0x00FF]
+    finally:
+        c.close()
+        await server.shutdown()
+        shm.close()
+        writer.close()

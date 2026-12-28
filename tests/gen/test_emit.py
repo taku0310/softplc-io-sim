@@ -6,6 +6,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
 import yaml
 
 from vrio_gen.emit import (
@@ -47,7 +48,68 @@ def test_csv_addresses():
     assert by["IN_A"]["direction"] == "input"
     assert by["OUT_A"]["area"] == "discrete_input" and by["OUT_A"]["address"] == "7"
     assert by["OUT_A"]["direction"] == "output"
-    assert list(rows[0]) == ["name", "direction", "area", "address", "byte", "bit", "desc", "fixed"]
+    assert list(rows[0]) == ["name", "direction", "area", "address", "byte", "bit", "desc", "fixed",
+                             "register", "register_bit", "oip_address"]
+
+
+def test_csv_register_columns():
+    d = replace(
+        dev(),
+        inputs=(Signal("IN_A", 1, 2), Signal("IN_B", 9, 0)),
+        outputs=(Signal("OUT_A", 7, 7),),
+    )
+    lines = [ln for ln in emit_modbus_csv(d).splitlines() if not ln.startswith("#")]
+    got = {r["name"]: (r["register"], r["register_bit"], r["oip_address"])
+           for r in csv.DictReader(lines)}
+    assert got == {
+        "IN_A": ("0", "10", "%IX1.2"),
+        "IN_B": ("4", "8", "%IX9.0"),
+        "OUT_A": ("3", "15", "%QX7.7"),
+    }
+
+
+def test_md_register_columns():
+    rows = {ln.split("|")[1].strip(): ln for ln in emit_modbus_md(dev()).splitlines()
+            if ln.startswith("| ")}
+    assert "| 0.8 | %IX1.0 |" in rows["S_DOOR_CLOSED"]
+    assert "| 0.8 | %QX1.0 |" in rows["Y_LAMP_GREEN"]
+
+
+def build_contexts(compose_text):
+    return {s["build"]["context"] for s in yaml.safe_load(compose_text)["services"].values()}
+
+
+def test_build_context_default():
+    assert build_contexts(emit_compose([dev()])) == {".."}
+
+
+@pytest.mark.parametrize("path, written", [
+    ("/srv/parts #1/sim", "/srv/parts #1/sim"),
+    ("/srv/a: b/sim", "/srv/a: b/sim"),
+    ("/srv/$HOME/部品", "/srv/$$HOME/部品"),  # compose reads $$ as a literal $
+])
+def test_build_context_special_characters(path, written):
+    assert build_contexts(emit_compose([dev()], path)) == {written}
+
+
+def test_build_context_empty_is_refused(tmp_path):
+    (tmp_path / "io_list").mkdir()
+    shutil.copy(SAMPLE, tmp_path / "io_list" / "sample.yaml")
+    r = run_cli("--build-context", "", cwd=tmp_path)
+    assert r.returncode == 2
+    assert "--build-context" in r.stderr
+    assert not (tmp_path / "generated").exists()
+
+
+def test_build_context_option(tmp_path):
+    (tmp_path / "io_list").mkdir()
+    shutil.copy(SAMPLE, tmp_path / "io_list" / "sample.yaml")
+    opt = ("--build-context", "../../../parts/x")
+    assert run_cli(*opt, cwd=tmp_path).returncode == 0
+    text = (tmp_path / "generated" / "docker-compose.yml").read_text(encoding="utf-8")
+    assert build_contexts(text) == {"../../../parts/x"}
+    assert run_cli(*opt, "--check", cwd=tmp_path).returncode == 0
+    assert run_cli("--check", cwd=tmp_path).returncode == 1
 
 
 def test_csv_fixed_and_single_comment_line():
