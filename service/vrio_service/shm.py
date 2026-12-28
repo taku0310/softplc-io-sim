@@ -28,6 +28,7 @@ OFF_STATUS_SEQ = 148
 OFF_STATUS = 152  # conn_state .. last_rx_ms (20 bytes)
 OFF_ADAPTER_HB = 172
 OFF_SERVICE_HB = 176
+OFF_INPUT_WRITES = 180
 AREA_MAX = 64
 
 _STATUS_FMT = "<BxHIIQ"  # conn_state, pad, io_conn_count, forward_open_count, timeout_count, last_rx_ms
@@ -137,6 +138,13 @@ class SharedIo(_Map):
 
     def bump_service_heartbeat(self) -> None:
         self._put_u32(OFF_SERVICE_HB, self._u32(OFF_SERVICE_HB) + 1)
+
+    def count_input_write(self) -> None:
+        """Tell the adapter that something wrote the PLC inputs. Call after write_in()."""
+        self._put_u32(OFF_INPUT_WRITES, (self.input_writes() + 1) & 0xFFFFFFFF)
+
+    def input_writes(self) -> int:
+        return self._u32(OFF_INPUT_WRITES)
 
 
 class SharedIoWriter(_Map):

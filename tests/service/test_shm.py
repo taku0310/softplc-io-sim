@@ -105,3 +105,16 @@ def test_write_in_recovers_from_odd_seq(pair):
     assert s.read_in() == bytes(range(1, 11))
     s.write_in(bytes(range(11, 21)))
     assert s.read_in() == bytes(range(11, 21))
+
+
+def test_input_writes_offset_and_wrap(tmp_path):
+    path = str(tmp_path / "vrio-count")
+    writer = create_for_test(path)
+    shm = SharedIo.open(path, 1.0)
+    shm.count_input_write()
+    assert bytes(writer.m[180:184]) == b"\x01\x00\x00\x00"
+    writer.m[180:184] = b"\xff\xff\xff\xff"
+    shm.count_input_write()
+    assert shm.input_writes() == 0
+    shm.close()
+    writer.close()

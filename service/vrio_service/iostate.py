@@ -86,6 +86,10 @@ class IoState:
         self._modbus[addr:addr + len(values)] = values
         self._compose_inputs()
 
+    def count_modbus_write(self) -> None:
+        """An accepted Modbus write, also one that changed no value."""
+        self._shm.count_input_write()
+
     def set_override(self, addr: int, enabled: bool, value: bool = False) -> None:
         self._check(addr)
         if enabled:

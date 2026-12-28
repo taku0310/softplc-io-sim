@@ -1,0 +1,28 @@
+--- a/source/src/cip/cipconnectionmanager.c
++++ b/source/src/cip/cipconnectionmanager.c
+@@ -526,6 +526,9 @@
+   { HandleNullNonMatchingForwardOpenRequest,
+     HandleNullMatchingForwardOpenRequest } };
+ 
++/* vrio: defined by the application. */
++bool VrioAcceptsConnections(void);
++
+ EipStatus ForwardOpenRoutine(CipInstance *instance,
+                              CipMessageRouterRequest *message_router_request,
+                              CipMessageRouterResponse *message_router_response,
+@@ -595,6 +598,15 @@
+   /*first check if we have already a connection with the given params */
+   ConnectionObjectInitializeFromMessage(&(message_router_request->data),
+                                         &g_dummy_connection_object);
++
++  /* vrio: while nobody writes the inputs, behave as a device without power. */
++  if(!VrioAcceptsConnections()) {
++    return AssembleForwardOpenResponse(&g_dummy_connection_object,
++                                       message_router_response,
++                                       kCipErrorConnectionFailure,
++                                       kConnectionManagerExtendedStatusCodeErrorNoMoreConnectionsAvailable);
++  }
++
+   g_dummy_connection_object.associated_encapsulation_session =
+     encapsulation_session;
+ 

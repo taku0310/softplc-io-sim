@@ -36,6 +36,41 @@ services:
     command: python -m vrio_service --conf /etc/vrio/adapter.conf --csv /etc/vrio/modbus_map.csv
     volumes:
       - ../../generated/eic202-line1:/etc/vrio:ro
+  # A second device that keeps no PLC connection while nobody writes the inputs
+  adapter-timeout:
+    image: vrio-adapter:latest
+    build:
+      context: ../..
+      dockerfile: adapter/Dockerfile
+    restart: unless-stopped
+    ipc: shareable
+    command: ["/opt/vrio/OpENer", "eth0"]
+    environment:
+      VRIO_CONF: /etc/vrio/adapter.conf
+      VRIO_INPUT_TIMEOUT_MS: "1000"
+    volumes:
+      - ../../generated/eic202-line1:/etc/vrio:ro
+    networks:
+      testnet:
+        ipv4_address: 172.30.250.11
+  service-timeout:
+    image: vrio-service:latest
+    build:
+      context: ../..
+      dockerfile: service/Dockerfile
+    # as in production: the watchdog exits when the adapter restarts, and the
+    # restart policy reattaches the service to the adapter's new namespace/shm
+    restart: unless-stopped
+    network_mode: service:adapter-timeout
+    ipc: service:adapter-timeout
+    depends_on:
+      adapter-timeout:
+        condition: service_started
+        restart: true
+    # same command as the generated production compose
+    command: python -m vrio_service --conf /etc/vrio/adapter.conf --csv /etc/vrio/modbus_map.csv
+    volumes:
+      - ../../generated/eic202-line1:/etc/vrio:ro
 networks:
   testnet:
     driver: bridge

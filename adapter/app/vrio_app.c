@@ -45,6 +45,7 @@
 #endif
 
 #include "vrio_conf.h"
+#include "vrio_link.h"
 #include "vrio_shm.h"
 
 #define VRIO_DEFAULT_CONF "/etc/vrio/adapter.conf"
@@ -61,6 +62,8 @@ static EipUint8 s_in_data[VRIO_AREA_MAX];  /* T->O, Input assembly  */
 static EipUint8 s_out_data[VRIO_AREA_MAX]; /* O->T, Output assembly */
 static uint8_t s_conn_state = CONN_NONE;
 static uint16_t s_io_conn_count;
+static VrioLink s_link;
+static bool s_accepts; /* false = as if this device had no power */
 
 static uint16_t count_io_connections(void) {
   uint16_t n = 0;
@@ -157,6 +160,16 @@ EipStatus ApplicationInitialization(void) {
     return fatal("failed to open shared memory");
   }
   vrio_shm_read_in(s_shm, s_in_data, s_conf.in_size);
+  uint32_t timeout_ms;
+  if (0 != vrio_link_parse_timeout(getenv("VRIO_INPUT_TIMEOUT_MS"), &timeout_ms)) {
+    return fatal("VRIO_INPUT_TIMEOUT_MS must be a whole number from 0 to 3600000");
+  }
+  vrio_link_init(&s_link, timeout_ms, vrio_shm_input_writes(s_shm));
+  s_accepts = (0 == timeout_ms);
+  if (!s_accepts) {
+    printf("vrio: no PLC connection until the inputs are written over Modbus "
+           "(timeout %lu ms)\n", (unsigned long)timeout_ms);
+  }
   publish_state(CONN_NONE);
   install_sigterm_handler();
 
@@ -189,8 +202,31 @@ EipStatus ApplicationInitialization(void) {
   return kEipStatusOk;
 }
 
+/* Called by the connection manager (patch 0002) for every Forward Open. */
+bool VrioAcceptsConnections(void) {
+  return s_accepts;
+}
+
+/* Input writes stopped or came back: drop, or allow, the PLC's connections. */
+static void update_link(void) {
+  const bool accepts = vrio_link_update(&s_link, vrio_shm_input_writes(s_shm),
+                                        vrio_shm_now_ms());
+  if (accepts == s_accepts) {
+    return;
+  }
+  s_accepts = accepts;
+  if (accepts) {
+    printf("vrio: inputs are being written, PLC connections allowed\n");
+  } else {
+    printf("vrio: no input write for %lu ms, PLC connections closed\n",
+           (unsigned long)s_link.timeout_ms);
+    CloseAllConnections();
+  }
+}
+
 void HandleApplication(void) {
   vrio_shm_heartbeat(s_shm);
+  update_link();
   const uint16_t n = count_io_connections();
   if (n != s_io_conn_count) {
     s_io_conn_count = n;

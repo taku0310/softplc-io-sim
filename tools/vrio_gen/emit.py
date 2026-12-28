@@ -129,6 +129,7 @@ def emit_compose(devices: list[Device], build_context: str = "..") -> str:
             '    command: ["/opt/vrio/OpENer", "eth0"]',
             "    environment:",
             "      VRIO_CONF: /etc/vrio/adapter.conf",
+            '      VRIO_INPUT_TIMEOUT_MS: "${VRIO_INPUT_TIMEOUT_MS:-0}"',
             "    volumes:",
             f"      - {conf}",
             "    networks:",

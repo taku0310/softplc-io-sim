@@ -17,7 +17,7 @@ enum {
     OFF_MAGIC = 0, OFF_VERSION = 4, OFF_IN_SIZE = 6, OFF_OUT_SIZE = 8,
     OFF_OUT_SEQ = 12, OFF_OUT = 16, OFF_IN_SEQ = 80, OFF_IN = 84,
     OFF_STATUS_SEQ = 148, OFF_STATUS = 152, OFF_ADAPTER_HB = 172,
-    OFF_SERVICE_HB = 176, STATUS_LEN = 20
+    OFF_SERVICE_HB = 176, OFF_INPUT_WRITES = 180, STATUS_LEN = 20
 };
 
 /* Cross-language contract pins (docs/shm-layout.md). Status block is
@@ -25,7 +25,7 @@ enum {
 _Static_assert(OFF_OUT + VRIO_AREA_MAX == OFF_IN_SEQ, "out area end");
 _Static_assert(OFF_IN + VRIO_AREA_MAX == OFF_STATUS_SEQ, "in area end");
 _Static_assert(OFF_STATUS + STATUS_LEN == OFF_ADAPTER_HB, "status block end");
-_Static_assert(OFF_SERVICE_HB + 4 <= VRIO_SHM_SIZE, "fits in 256");
+_Static_assert(OFF_INPUT_WRITES + 4 <= VRIO_SHM_SIZE, "fits in 256");
 
 #define READ_TRIES 16
 
@@ -146,7 +146,7 @@ static void status_publish(VrioShm *s) {
     seq_end(s, OFF_STATUS_SEQ);
 }
 
-static uint64_t now_ms(void) {
+uint64_t vrio_shm_now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
@@ -160,9 +160,13 @@ void vrio_shm_set_status(VrioShm *s, uint8_t conn_state, uint16_t io_conn_count)
 
 void vrio_shm_inc_forward_open(VrioShm *s) { s->st.forward_open_count++; status_publish(s); }
 void vrio_shm_inc_timeout(VrioShm *s) { s->st.timeout_count++; status_publish(s); }
-void vrio_shm_touch_rx(VrioShm *s) { s->st.last_rx_ms = now_ms(); status_publish(s); }
+void vrio_shm_touch_rx(VrioShm *s) { s->st.last_rx_ms = vrio_shm_now_ms(); status_publish(s); }
 
 void vrio_shm_heartbeat(VrioShm *s) {
     uint32_t *p = u32p(s, OFF_ADAPTER_HB);
     __atomic_store_n(p, __atomic_load_n(p, __ATOMIC_RELAXED) + 1, __ATOMIC_RELEASE);
+}
+
+uint32_t vrio_shm_input_writes(VrioShm *s) {
+    return __atomic_load_n(u32p(s, OFF_INPUT_WRITES), __ATOMIC_ACQUIRE);
 }

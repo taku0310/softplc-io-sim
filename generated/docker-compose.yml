@@ -10,6 +10,7 @@ services:
     command: ["/opt/vrio/OpENer", "eth0"]
     environment:
       VRIO_CONF: /etc/vrio/adapter.conf
+      VRIO_INPUT_TIMEOUT_MS: "${VRIO_INPUT_TIMEOUT_MS:-0}"
     volumes:
       - ./eic202-line1/adapter.conf:/etc/vrio/adapter.conf:ro
     networks:
