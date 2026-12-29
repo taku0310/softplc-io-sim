@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "spec": "docs/superpowers/specs/2026-11-28-virtual-remote-io-design.md",
+  "plan": "docs/superpowers/plans/2026-11-28-virtual-remote-io.md",
+  "checkedAt": "2026-12-29T03:43:00Z",
+  "commit": "28a935c2f550866fd6ffd4df6352c53773f0cdc1",
+  "files": [
+    "adapter/app",
+    "adapter/Dockerfile",
+    "service",
+    "tools",
+    "io_list",
+    "generated",
+    "scripts",
+    "tests",
+    "docs/shm-layout.md",
+    "docs/switching.md",
+    ".env.example"
+  ],
+  "drifts": [
+    {
+      "id": "D1",
+      "between": "plan-impl",
+      "title": "仮想リモートIOは実装済みなのに、プランのチェックが48項目とも空のまま",
+      "evidence": [
+        {
+          "side": "plan",
+          "path": "docs/superpowers/plans/2026-11-28-virtual-remote-io.md",
+          "line": 283,
+          "quote": "- [ ] **Step 2:** `vrio_app.c`を実装する"
+        },
+        {
+          "side": "impl",
+          "path": "adapter/app/vrio_app.c",
+          "line": 112,
+          "quote": "EipStatus ApplicationInitialization(void)"
+        }
+      ],
+      "suggestion": "済んだ項目を確かめて、プランのチェックを付ける"
+    },
+    {
+      "id": "D2",
+      "between": "spec-plan",
+      "title": "PLCとつなぐネットワークは、設計と実装では別に1回だけ作って使い回すが、プランでは起動設定の中で作る",
+      "evidence": [
+        {
+          "side": "spec",
+          "path": "docs/superpowers/specs/2026-11-28-virtual-remote-io-design.md",
+          "line": 268,
+          "quote": "macvlan ネットワークは compose で作らず"
+        },
+        {
+          "side": "plan",
+          "path": "docs/superpowers/plans/2026-11-28-virtual-remote-io.md",
+          "line": 193,
+          "quote": "ネットワーク`vrio_net`はmacvlanで"
+        },
+        {
+          "side": "impl",
+          "path": "generated/docker-compose.yml",
+          "line": 37,
+          "quote": "external: true"
+        }
+      ],
+      "suggestion": "プランの Task 2 と Task 9 を、scripts/create-network.sh で作る形に直す"
+    },
+    {
+      "id": "D3",
+      "between": "spec-plan",
+      "title": "C側が止まったときの動き（1秒で全出力OFF、3秒で終了して起動し直す）が、設計と実装にはあるが、プランにはない",
+      "evidence": [
+        {
+          "side": "spec",
+          "path": "docs/superpowers/specs/2026-11-28-virtual-remote-io-design.md",
+          "line": 266,
+          "quote": "service は adapter のハートビートを監視し"
+        },
+        {
+          "side": "plan",
+          "path": "docs/superpowers/plans/2026-11-28-virtual-remote-io.md",
+          "line": 334,
+          "quote": "5ms周期の`poll_outputs`、100ms周期の`bump_service_heartbeat`を同時に動かす"
+        },
+        {
+          "side": "impl",
+          "path": "service/vrio_service/watchdog.py",
+          "line": 27,
+          "quote": "STALE_S = 1.0"
+        }
+      ],
+      "suggestion": "プランの Task 6 に、見張り（watchdog.py）とその試験を足す"
+    },
+    {
+      "id": "D4",
+      "between": "plan-impl",
+      "title": "結合試験は、プランでは専用のコンテナの中で動かすが、実装ではホストから動かす",
+      "evidence": [
+        {
+          "side": "plan",
+          "path": "docs/superpowers/plans/2026-11-28-virtual-remote-io.md",
+          "line": 430,
+          "quote": "runner（pytestを実行するコンテナ）を置く"
+        },
+        {
+          "side": "impl",
+          "path": "scripts/itest.sh",
+          "line": 3,
+          "quote": "run the pytest integration suite from the host"
+        }
+      ],
+      "suggestion": "プランの Task 8 から Dockerfile.runner と runner を外す"
+    }
+  ],
+  "unchecked": [
+    "Soft PLCとの実接続、24時間の連続試験、実機との切り替え（設計書でユーザーの環境で行うとしたもの）",
+    "結合試験は今回は動かしていない",
+    "あとの作業で足した、Modbusのレジスタと書き込みの見張りは、VC環境のプランで確かめた"
+  ]
+}
