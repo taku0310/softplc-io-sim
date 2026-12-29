@@ -24,11 +24,12 @@ Adapter（C）とService（Python）はこのレイアウトに従う。オフ�
 | 172 | u32 | adapter_heartbeat（メインループごとに+1） | adapter |
 | 176 | u32 | service_heartbeat（100msごとに+1） | service |
 | 180 | u32 | input_writes（受け付けたModbusの書き込みごとに+1。最大の次は0） | service |
+| 184 | u32 | writer_disconnects（入力を書き続けていたModbusの相手がいなくなるごとに+1。数える条件はREADME。最大の次は0） | service |
 
 補足：
 - offset 16と84の領域は64バイト確保。先頭のout_size／in_sizeバイトだけが有効。
-- status_seqが守る範囲はoffset 152〜171（conn_state〜last_rx_ms）。adapter_heartbeat(172)とservice_heartbeat(176)、input_writes(180)はseqlockの外で、直接読み書きする。
-- offset 10〜11、153、155、184以降は予約（0）。
+- status_seqが守る範囲はoffset 152〜171（conn_state〜last_rx_ms）。adapter_heartbeat(172)とservice_heartbeat(176)、input_writes(180)、writer_disconnects(184)はseqlockの外で、直接読み書きする。
+- offset 10〜11、153、155、188以降は予約（0）。
 
 ## seqlockの手順
 

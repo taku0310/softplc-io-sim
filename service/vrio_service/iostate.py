@@ -90,6 +90,12 @@ class IoState:
         """An accepted Modbus write, also one that changed no value."""
         self._shm.count_input_write()
 
+    def modbus_writes(self) -> int:
+        return self._shm.input_writes()
+
+    def count_writer_disconnect(self) -> None:
+        self._shm.count_writer_disconnect()
+
     def set_override(self, addr: int, enabled: bool, value: bool = False) -> None:
         self._check(addr)
         if enabled:

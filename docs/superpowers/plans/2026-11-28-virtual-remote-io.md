@@ -12,7 +12,7 @@
 
 **Tech Stack:**
 - C11、CMake 3.20以上、OpENer（コミット`fb90c9918081c184b1876ce0c893168cf8b5653c`に固定するsubmodule）
-- Python 3.12、pymodbus 3.x（`>=3.10,<4`）、aiohttp 3.x、PyYAML、pytest、pytest-asyncio
+- Python 3.12、pymodbus（`~=3.16.2`）、aiohttp 3.x、PyYAML、pytest、pytest-asyncio
 - Docker / Docker Compose v2
 
 **Spec:** `docs/superpowers/specs/2026-11-28-virtual-remote-io-design.md`
@@ -145,7 +145,7 @@ README.md
   - `def load_device(path: pathlib.Path) -> Device`
   - `class IoListError(ValueError)`：メッセージにファイル名と信号名を含める
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
   - `test_defaults_are_nx_eic202`：`device:`にname/ipしかないYAMLを読み、vendor_id=47、device_type=12、product_code=1660、(rev_major, rev_minor)=(1,3)、in_instance=100、in_size=10、out_instance=148、out_size=8、config_instance=199、input_only_hb=197、listen_only_hb=198、product_name="NX-EIC202"になる
   - `test_duplicate_name_rejected`、`test_duplicate_bit_rejected`
   - `test_byte_out_of_range_rejected`：inputsのbyte=10 → IoListError
@@ -154,17 +154,17 @@ README.md
   - `test_fixed_only_on_inputs`：outputsに`fixed`があるとIoListError。fixedに使えるのは0か1だけ
   - `test_sample_yaml_loads`：`io_list/sample.yaml`が読める
 
-- [ ] **Step 2:** `pytest tests/gen -v`を実行し、ImportErrorで失敗することを確認する
-- [ ] **Step 3:** `model.py`を実装する
+- [x] **Step 2:** `pytest tests/gen -v`を実行し、ImportErrorで失敗することを確認する
+- [x] **Step 3:** `model.py`を実装する
   - PyYAMLの`safe_load`を使う。`revision: "1.3"`は文字列で受け取り、majorとminorに分ける
   - `pyproject.toml`の設定
     - `tools`と`service`をパッケージの探索パスにする
     - pytestの`testpaths=["tests"]`、`asyncio_mode="auto"`
-    - 依存：`pyyaml`、`pymodbus>=3.10,<4`、`aiohttp>=3.9,<4`
+    - 依存：`pyyaml`、`pymodbus~=3.16.2`、`aiohttp>=3.9,<4`
     - 開発用依存：`pytest`、`pytest-asyncio`
   - `sample.yaml`の内容：device名`eic202-line1`、IP 192.168.250.1。入力は在荷センサなど6点程度（うち1点は`fixed: 1`）、出力はコンベアなど4点程度
-- [ ] **Step 4:** `pip install -e .[dev] && pytest tests/gen -v`を実行し、すべてPASSすることを確認する
-- [ ] **Step 5:** コミット `feat(gen): IO list model and validation`
+- [x] **Step 4:** `pip install -e .[dev] && pytest tests/gen -v`を実行し、すべてPASSすることを確認する
+- [x] **Step 5:** コミット `feat(gen): IO list model and validation`
 
 ### Task 2: 生成ツール
 
@@ -182,7 +182,7 @@ README.md
   - `def generate(io_dir: Path, out_dir: Path) -> dict[Path, str]`：生成物のパスと内容
   - CLI：`python -m vrio_gen [--io-dir io_list] [--out-dir generated] [--check]`。`--check`は差分があればファイル名を出して終了コード1で終わる
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
   - `test_conf_contains_identity`：`vendor_id=47`、`out_instance=148`、`shm_name=/vrio-eic202-line1`の行がある
   - `test_csv_addresses`：入力byte 1 bit 2 → `coil`、`address=10`。出力byte 0 bit 7 → `discrete_input`、`address=7`
   - `test_header_marks_generated`：全生成物の1行目に「自動生成・編集禁止」を含む（YAMLとconfは`#`、CSVは`#`で始まるコメント行、mdは`<!-- -->`）
@@ -190,15 +190,15 @@ README.md
     - serviceは`network_mode: service:<name>-adapter`
     - 2つのサービスは`ipc: shareable` / `ipc: service:<name>-adapter`でIPC名前空間を共有する
     - adapterの`networks.vrio_net.ipv4_address`がデバイスのIP
-    - ネットワーク`vrio_net`はmacvlanで、`parent: ${VRIO_PARENT_IF}`、サブネットは`${VRIO_SUBNET:-192.168.250.0/24}`
+    - ネットワーク`vrio_net`はcomposeで作らず、外部のもの（`external: true`、名前は`${VRIO_NETWORK:-vrio_net}`）を使う。macvlanは`scripts/create-network.sh`で1回だけ作る（Task 9）
   - `test_check_detects_stale`：tmpに生成 → 1ファイルを改変 → `--check`が終了コード1
-- [ ] **Step 2:** テストを実行し、失敗することを確認する
-- [ ] **Step 3:** `emit.py`と`__main__.py`を実装する
+- [x] **Step 2:** テストを実行し、失敗することを確認する
+- [x] **Step 3:** `emit.py`と`__main__.py`を実装する
   - adapterのcommandは`["/opt/vrio/OpENer", "eth0"]`、環境変数は`VRIO_CONF=/etc/vrio/adapter.conf`
   - `generated/<device>/adapter.conf`を読み取り専用でマウントする
   - serviceのcommandは`python -m vrio_service --conf /etc/vrio/adapter.conf --csv /etc/vrio/modbus_map.csv`
-- [ ] **Step 4:** `pytest tests/gen -v`がPASSし、`python -m vrio_gen && python -m vrio_gen --check`が終了コード0で終わることを確認する
-- [ ] **Step 5:** `generated/`も含めてコミット `feat(gen): emit adapter conf, modbus map and compose`
+- [x] **Step 4:** `pytest tests/gen -v`がPASSし、`python -m vrio_gen && python -m vrio_gen --check`が終了コード0で終わることを確認する
+- [x] **Step 5:** `generated/`も含めてコミット `feat(gen): emit adapter conf, modbus map and compose`
 
 ### Task 3: 共有メモリ（Python側）とレイアウト仕様書
 
@@ -222,16 +222,16 @@ README.md
     - Task 6と7のテストでも使う
   - 定数`CONN_NONE=0, CONN_RUN=1, CONN_IDLE=2, CONN_TIMEOUT=3`
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
   - `test_roundtrip_out_in_status`
   - `test_open_waits_for_magic`：magicが0のファイルを開くと、timeout_s=0.3でTimeoutErrorになる
   - `test_write_in_wrong_length_raises`
   - `test_reader_retries_while_seq_odd`：out_seqを奇数にしてread_outを別スレッドで開始し、偶数に戻すと値が返る
   - `test_layout_offsets`：`struct`でoffset 80にin_seq、84にinがあることを直接確認する（契約の固定）
-- [ ] **Step 2:** 失敗を確認する
-- [ ] **Step 3:** `mmap`と`struct`で`shm.py`を実装する（パスは`/dev/shm`配下）
-- [ ] **Step 4:** `pytest tests/service/test_shm.py -v`がPASSすることを確認する
-- [ ] **Step 5:** コミット `feat(service): shared memory layout v1`
+- [x] **Step 2:** 失敗を確認する
+- [x] **Step 3:** `mmap`と`struct`で`shm.py`を実装する（パスは`/dev/shm`配下）
+- [x] **Step 4:** `pytest tests/service/test_shm.py -v`がPASSすることを確認する
+- [x] **Step 5:** コミット `feat(service): shared memory layout v1`
 
 ### Task 4: AdapterのC部品（conf読み込み、共有メモリ）
 
@@ -252,17 +252,17 @@ README.md
   - `void vrio_shm_inc_forward_open(VrioShm *)`、`void vrio_shm_inc_timeout(VrioShm *)`、`void vrio_shm_touch_rx(VrioShm *)`、`void vrio_shm_heartbeat(VrioShm *)`
   - バリアは`__atomic_thread_fence(__ATOMIC_RELEASE/ACQUIRE)`を使う
 
-- [ ] **Step 1: 失敗するテストを書く**（依存ゼロの最小アサートマクロで書く）
+- [x] **Step 1: 失敗するテストを書く**（依存ゼロの最小アサートマクロで書く）
   - `conf_defaults`：空ファイル → vendor_id 47、out_instance 148
   - `conf_parses_generated`：`generated/eic202-line1/adapter.conf`を読める（パスはCMakeから`-D`で渡す）
   - `conf_rejects_bad_number`
   - `shm_layout_offsets`：書き込んだoutがoffset 16、magicがoffset 0にある
   - `shm_preserves_in_on_reopen`
   - `shm_clear_out`
-- [ ] **Step 2:** `cmake -S adapter -B build/adapter-unit && cmake --build build/adapter-unit && ctest --test-dir build/adapter-unit`を実行し、失敗することを確認する
-- [ ] **Step 3:** 実装する
-- [ ] **Step 4:** 同じコマンドでPASSすることを確認する
-- [ ] **Step 5:** コミット `feat(adapter): conf parser and shared memory writer`
+- [x] **Step 2:** `cmake -S adapter -B build/adapter-unit && cmake --build build/adapter-unit && ctest --test-dir build/adapter-unit`を実行し、失敗することを確認する
+- [x] **Step 3:** 実装する
+- [x] **Step 4:** 同じコマンドでPASSすることを確認する
+- [x] **Step 5:** コミット `feat(adapter): conf parser and shared memory writer`
 
 ### Task 5: OpENerへの組み込みとAdapterのイメージ
 
@@ -276,11 +276,11 @@ README.md
   - 実行ファイル`/opt/vrio/OpENer <ifname>`
   - イメージ名`vrio-adapter:latest`
 
-- [ ] **Step 1: パッチを作る**
+- [x] **Step 1: パッチを作る**
   - 対象は`source/src/cip/cipioconnection.c`のConfigデータ処理部分（`NotifyAssemblyConnectedDataReceived(config_instance, ...)`の呼び出し）
   - 変更内容：config_instanceへのデータは長さを問わず`AfterAssemblyDataReceived`相当の成功扱いにし、データは捨てる
   - Ownership Conflictの判定（既存接続との比較）は変えない
-- [ ] **Step 2:** `vrio_app.c`を実装する（sample_applicationのコールバックと同じシグネチャ）
+- [x] **Step 2:** `vrio_app.c`を実装する（sample_applicationのコールバックと同じシグネチャ）
   - `ApplicationInitialization`
     1. `vrio_conf_load(getenv("VRIO_CONF"))`を呼ぶ。失敗したら`kEipStatusError`
     2. Identityの各setterを呼ぶ：`SetDeviceVendorId`、`SetDeviceType`、`SetDeviceProductCode`、`SetDeviceRevision`、`SetDeviceSerialNumber`、`SetDeviceProductName`
@@ -296,25 +296,25 @@ README.md
     - Closed：接続数を-1し、Exclusive Ownerならclear_outしてstatusを未接続にする
   - `BeforeAssemblyDataSend`：入力Assemblyのとき、`vrio_shm_read_in`でAssemblyのバッファを更新して`true`を返す
   - `HandleApplication`：`vrio_shm_heartbeat`を呼ぶ
-- [ ] **Step 3:** `opener_user_conf.h`を作る
+- [x] **Step 3:** `opener_user_conf.h`を作る
   - sample版をコピーし、接続数をExclusive Owner 1、Input Only 1（パスあたり4）、Listen Only 1（パスあたり3）にする
-- [ ] **Step 4:** `build.sh`と`Dockerfile`を作る
+- [x] **Step 4:** `build.sh`と`Dockerfile`を作る
   - `build.sh`の手順
     1. submoduleを初期化する
     2. パッチを当てる（当て済みでもエラーにしない）
     3. `adapter/app/*`を`source/src/ports/POSIX/sample_application/`に上書きコピーする
     4. `cmake -DOpENer_PLATFORM=POSIX -DCMAKE_BUILD_TYPE=Release -DOPENER_CONSUMED_DATA_HAS_RUN_IDLE_HEADER=ON -DOPENER_PRODUCED_DATA_HAS_RUN_IDLE_HEADER=OFF`でビルドする
-  - `Dockerfile`：マルチステージにする。ビルドは`debian:bookworm`、実行は`debian:bookworm-slim`
-- [ ] **Step 5:** 動作を確認する
+  - `Dockerfile`：マルチステージにする。ビルドは`buildpack-deps:bookworm`（aptを使わず、cmakeはPyPIから入れる）、実行は`debian:bookworm-slim`
+- [x] **Step 5:** 動作を確認する
   - `docker build -f adapter/Dockerfile -t vrio-adapter .`が成功すること
   - `docker run --rm -e VRIO_CONF=/c/adapter.conf -v $PWD/generated/eic202-line1:/c:ro vrio-adapter /opt/vrio/OpENer eth0`が起動し、5秒以内に落ちないこと（`timeout 5`で終了コード124になる）
-- [ ] **Step 6:** コミット `feat(adapter): OpENer application emulating NX-EIC202`
+- [x] **Step 6:** コミット `feat(adapter): OpENer application emulating NX-EIC202`
 
 ### Task 6: Pythonサービス（入力値の決定とModbusサーバ）
 
 **Files:**
-- Create: `service/vrio_service/iostate.py`、`service/vrio_service/modbus.py`、`service/vrio_service/__main__.py`、`service/Dockerfile`
-- Test: `tests/service/test_iostate.py`、`tests/service/test_modbus.py`
+- Create: `service/vrio_service/iostate.py`、`service/vrio_service/modbus.py`、`service/vrio_service/watchdog.py`、`service/vrio_service/__main__.py`、`service/Dockerfile`
+- Test: `tests/service/test_iostate.py`、`tests/service/test_modbus.py`、`tests/service/test_watchdog.py`
 
 **Interfaces:**
 - Consumes:
@@ -331,9 +331,10 @@ README.md
     - `poll_outputs() -> bool`：前回から変化があればTrue
   - 入力値は`_compose_inputs()`の1か所で決める。順序は「fixed → override → Modbus値」。決めた値は`write_in`で書く
   - `async def run_modbus(state: IoState, host: str = "0.0.0.0", port: int = 502) -> None`
-  - `async def main(argv) -> None`：Modbusサーバ、パネル（Task 7）、5ms周期の`poll_outputs`、100ms周期の`bump_service_heartbeat`を同時に動かす
+  - `async def main(argv) -> None`：Modbusサーバ、パネル（Task 7）、5ms周期の`poll_outputs`、100ms周期の`bump_service_heartbeat`、見張り（`Watchdog`）を同時に動かす
+  - `class Watchdog`（`watchdog.py`）：adapterのハートビートが1秒止まるとPLC出力を全0にし、3秒止まると`AdapterLost`でserviceを終了する。再起動ポリシーで、新しいadapterに付け直す。最初の変化を見るまでは数えない
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
   - `test_fixed_bit_ignores_modbus`：fixed=1の入力にModbusで0を書いても、`read_in`ではONのまま
   - `test_override_wins_over_modbus`
   - `test_override_release_restores_modbus_value`
@@ -341,19 +342,20 @@ README.md
   - `test_discrete_inputs_mirror_out`：`writer.write_out(b"\x81"+b"\0"*7)` → 50ms以内にDI 0とDI 7がTrueになる
   - `test_out_of_range_coil_write_is_illegal_address`：coil 80への書き込みは例外コード2になり、そのあとも通常の読み書きができる
   - `test_discrete_inputs_are_read_only`：DIへの書き込み手段（ファンクション）がないことは前提とする。代わりに、write_coilでDIの値が変わらないことを確認する
+  - `test_not_armed_before_first_heartbeat_change`、`test_stale_outputs_off_then_exit`、`test_service_exits_nonzero_when_adapter_heartbeat_stops`（見張り）
   - テストのModbusは`port=0`か空きポートで起動する
-- [ ] **Step 2:** 失敗を確認する
-- [ ] **Step 3:** 実装する
+- [x] **Step 2:** 失敗を確認する
+- [x] **Step 3:** 実装する
   - pymodbusのデータブロックを継承し、coilの`setValues`で`IoState.set_modbus_input`を呼ぶ
   - DIの`getValues`は`output_bits`を返す
   - サイズはcoil 80、DI 64（in_sizeとout_sizeから計算する）
   - 範囲外アクセスはpymodbus標準の例外応答にする
   - pymodbusの版によるAPI名の違い（`ModbusDeviceContext`と`ModbusSlaveContext`など）は、固定した版に合わせる
-- [ ] **Step 4:** `pytest tests/service -v`がPASSすることを確認する
-- [ ] **Step 5:** `service/Dockerfile`を作る
+- [x] **Step 4:** `pytest tests/service -v`がPASSすることを確認する
+- [x] **Step 5:** `service/Dockerfile`を作る
   - `python:3.12-slim`をベースに`pip install .`する
   - `docker build -f service/Dockerfile -t vrio-service .`が成功することを確認する
-- [ ] **Step 6:** コミット `feat(service): IO state and Modbus TCP server`
+- [x] **Step 6:** コミット `feat(service): IO state and Modbus TCP server`
 
 ### Task 7: 簡易パネル
 
@@ -374,27 +376,27 @@ README.md
   - `POST /api/inputs/{address}/override`：本文`{"enabled": bool, "value": bool}`
   - `GET /`：index.htmlを返す
 
-- [ ] **Step 1: 失敗するテストを書く**（aiohttpの`aiohttp_client`フィクスチャを使う）
+- [x] **Step 1: 失敗するテストを書く**（aiohttpの`aiohttp_client`フィクスチャを使う）
   - `test_state_lists_named_and_undefined_bits`：入力80要素、出力64要素。sampleの信号名が入っている
   - `test_post_input_sets_value`
   - `test_override_endpoint`：overrideを有効にして`value=true`にすると、Modbusで0を書いても`inputs[addr].value`はtrueのまま
   - `test_fixed_input_cannot_be_set`：fixedのビットへのPOSTは409
   - `test_bad_address_404`：address 80へのPOSTは404
   - `test_index_served_without_cdn`：index.htmlに`http://`も`https://`も含まれない
-- [ ] **Step 2:** 失敗を確認する
-- [ ] **Step 3:** 実装する
+- [x] **Step 2:** 失敗を確認する
+- [x] **Step 3:** 実装する
   - 画面構成
     - 上部：接続状態（未接続、Run、Idle、タイムアウト）、各カウンタ、adapterの生存表示
     - 左：入力の一覧。クリックで切り替え、手動優先のチェックボックスを付ける。fixedのビットはグレーにする
     - 右：出力の一覧（読み取りのみ）
   - 200msごとに`/api/state`をポーリングする
-- [ ] **Step 4:** `pytest tests/service/test_panel.py -v`がPASSすることを確認する
-- [ ] **Step 5:** コミット `feat(service): web panel`
+- [x] **Step 4:** `pytest tests/service/test_panel.py -v`がPASSすることを確認する
+- [x] **Step 5:** コミット `feat(service): web panel`
 
 ### Task 8: テスト用スキャナとDocker上の結合テスト
 
 **Files:**
-- Create: `tools/vrio_scanner/cip.py`、`io.py`、`scanner.py`、`tests/scanner/test_cip.py`、`tests/integration/docker-compose.test.yml`、`tests/integration/conftest.py`、`tests/integration/test_class1.py`、`tests/integration/Dockerfile.runner`
+- Create: `tools/vrio_scanner/cip.py`、`io.py`、`scanner.py`、`tests/scanner/test_cip.py`、`tests/integration/docker-compose.test.yml`、`tests/integration/conftest.py`、`tests/integration/test_class1.py`、`scripts/itest.sh`
 - Test: 上記のファイル
 
 **Interfaces:**
@@ -417,22 +419,22 @@ README.md
     - O→Tのサイズは8＋4（ハートビートのときは0＋4）、T→Oのサイズは10。Fixed長
     - Transport Class 1、Cyclic
 
-- [ ] **Step 1: スキャナの単体テストを書く**（`tests/scanner/test_cip.py`）
+- [x] **Step 1: スキャナの単体テストを書く**（`tests/scanner/test_cip.py`）
   - `test_register_session_bytes`：コマンド0x0065、長さ4、protocol version 1
   - `test_forward_open_path_contains_key_and_points`：生成したパスに`0x34 0x04`（電子キー）、`0x2C 0x94`（接続点148）、`0x2C 0x64`（100）、`0x24 0xC7`（Config 199）が含まれる
   - `test_forward_open_reply_parse`：固定のバイト列から、O→TとT→Oの接続IDを取り出せる
-- [ ] **Step 2:** 失敗を確認し、`cip.py`、`io.py`、`scanner.py`を実装してPASSさせる
-- [ ] **Step 3:** 結合テストの環境を作る
+- [x] **Step 2:** 失敗を確認し、`cip.py`、`io.py`、`scanner.py`を実装してPASSさせる
+- [x] **Step 3:** 結合テストの環境を作る
   - `docker-compose.test.yml`
     - bridgeネットワーク`testnet`（172.30.250.0/24）を作る
     - adapterは172.30.250.10に置く
     - serviceはadapterとnetwork_modeとipcを共有する
-    - runner（pytestを実行するコンテナ）を置く
+    - pytestはホストで動かす。専用のコンテナは置かない
   - Configは`generated/eic202-line1`をマウントして使う
   - `conftest.py`
-    - ホストからは`docker compose -f tests/integration/docker-compose.test.yml up -d --build`で起動する
-    - runnerの中では、環境変数`VRIO_HOST`と`VRIO_MODBUS`を使う
-- [ ] **Step 4:** 結合テストを書く（`test_class1.py`）
+    - 起動と後片付けは`scripts/itest.sh`が行う
+    - つなぐ先は、環境変数`VRIO_HOST`、`VRIO_MODBUS_PORT`、`VRIO_PANEL_URL`で受け取る
+- [x] **Step 4:** 結合テストを書く（`test_class1.py`）
   - `test_identity_matches`：ListIdentityの応答で、vendor 47、product code 1660、rev 1.3、名前"NX-EIC202"が返る
   - `test_wrong_key_rejected`：product_code=1661でForward Openすると拒否される
   - `test_output_bits_reach_modbus`：`set_output(b"\x01"+...)`で、200ms以内にModbusのDI 0がTrueになる
@@ -444,24 +446,25 @@ README.md
   - `test_second_exclusive_owner_rejected`（Review Focus 2）：2本目は`ForwardOpenRejected`になり、1本目のT→Oは続く
   - `test_input_only_and_listen_only`：Exclusive Owner接続中にListen Only、単独でInput Onlyが確立でき、どちらもT→Oを受け取れる
   - `test_service_restart_keeps_connection`（Review Focus 3）
-    - runnerからDocker APIは使わない
-    - 代わりにホスト側のpytestが`docker compose restart <service>`を実行する。このためマーカー`host_control`を付ける
+    - ホスト側のpytestが`docker compose restart <service>`を実行する。このためマーカー`host_control`を付ける
     - 期待結果：再起動の間もT→Oが途切れず、timeout_countが増えない
   - `test_rpi10_60s_no_timeout`：60秒間通信を続け、timeout_countの増加が0
-- [ ] **Step 5:** `make itest`（または`scripts/itest.sh`）で起動、テスト、後片付けまでを1コマンドで実行し、すべてPASSすることを確認する
-- [ ] **Step 6:** コミット `test: scanner and Class1 integration tests`
+- [x] **Step 5:** `scripts/itest.sh`で起動、テスト、後片付けまでを1コマンドで実行し、すべてPASSすることを確認する
+- [x] **Step 6:** コミット `test: scanner and Class1 integration tests`
 
 ### Task 9: 本番用composeと切替手順書
 
 **Files:**
-- Create: `docs/switching.md`、`README.md`、`.env.example`
+- Create: `docs/switching.md`、`README.md`、`.env.example`、`scripts/create-network.sh`
 - Modify: `generated/docker-compose.yml`（生成し直す）
 
-- [ ] **Step 1:** `.env.example`を作る
+- [x] **Step 1:** `.env.example`を作る
+  - `VRIO_NETWORK=vrio_net`
   - `VRIO_PARENT_IF=enp2s0`
   - `VRIO_SUBNET=192.168.250.0/24`
-  - `VRIO_GATEWAY`（空欄可）
-- [ ] **Step 2:** `docs/switching.md`を書く
+  - `VRIO_GATEWAY=192.168.250.254`（使っていないアドレス。指定しないと、Dockerが192.168.250.1をゲートウェイ用に取る）
+  - `scripts/create-network.sh`は、この値でmacvlanを作る。すでにあれば何もしない
+- [x] **Step 2:** `docs/switching.md`を書く
   - 前提：Linux PC（Docker）とWindows PC（OIP）が、Soft PLCと同じ192.168.250.0/24につながっていること
   - 実機 → シミュレーション
     1. 実機NX-EIC202をネットワークから外す（またはスイッチのポートを無効にする）
@@ -474,9 +477,9 @@ README.md
     3. ARPキャッシュが更新されるまで待つ（Soft PLCとOIPの目安の時間を書く）
   - 補足：Linux PC自身からパネルを見たい場合は、ホスト側にmacvlanのサブインタフェースを作る（`ip link add ... type macvlan mode bridge`の手順）
   - 注意：実機と同時に動かすとIPが重複する
-- [ ] **Step 3:** `README.md`を書く
+- [x] **Step 3:** `README.md`を書く
   - 内容：構成図、IOリストの書き方、`python -m vrio_gen`、起動方法、パネルのURL（`http://192.168.250.1:8080`）、Modbusの割付表の場所、テストの実行方法
-- [ ] **Step 4:** 確認する
+- [x] **Step 4:** 確認する
   - `python -m vrio_gen --check`が終了コード0になる
   - `docker compose -f generated/docker-compose.yml --env-file .env.example config`が成功する
-- [ ] **Step 5:** コミット `docs: switching guide and README`
+- [x] **Step 5:** コミット `docs: switching guide and README`

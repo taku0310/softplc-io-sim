@@ -29,6 +29,7 @@ OFF_STATUS = 152  # conn_state .. last_rx_ms (20 bytes)
 OFF_ADAPTER_HB = 172
 OFF_SERVICE_HB = 176
 OFF_INPUT_WRITES = 180
+OFF_WRITER_DISCONNECTS = 184
 AREA_MAX = 64
 
 _STATUS_FMT = "<BxHIIQ"  # conn_state, pad, io_conn_count, forward_open_count, timeout_count, last_rx_ms
@@ -145,6 +146,13 @@ class SharedIo(_Map):
 
     def input_writes(self) -> int:
         return self._u32(OFF_INPUT_WRITES)
+
+    def count_writer_disconnect(self) -> None:
+        """Tell the adapter that the client that kept writing the PLC inputs is gone."""
+        self._put_u32(OFF_WRITER_DISCONNECTS, (self.writer_disconnects() + 1) & 0xFFFFFFFF)
+
+    def writer_disconnects(self) -> int:
+        return self._u32(OFF_WRITER_DISCONNECTS)
 
 
 class SharedIoWriter(_Map):
