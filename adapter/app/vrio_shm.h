@@ -24,7 +24,7 @@ void vrio_shm_touch_rx(VrioShm *);
 void vrio_shm_heartbeat(VrioShm *);
 /* Modbus writes of the inputs so far; wraps around. */
 uint32_t vrio_shm_input_writes(VrioShm *);
-/* Modbus clients that had written the inputs and disconnected; wraps around. */
+/* Times the Modbus client that kept writing the inputs disconnected; wraps around. */
 uint32_t vrio_shm_writer_disconnects(VrioShm *);
 uint64_t vrio_shm_now_ms(void);  /* CLOCK_MONOTONIC */
 

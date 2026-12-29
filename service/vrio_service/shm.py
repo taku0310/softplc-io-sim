@@ -148,7 +148,7 @@ class SharedIo(_Map):
         return self._u32(OFF_INPUT_WRITES)
 
     def count_writer_disconnect(self) -> None:
-        """Tell the adapter that a client that had written the PLC inputs is gone."""
+        """Tell the adapter that the client that kept writing the PLC inputs is gone."""
         self._put_u32(OFF_WRITER_DISCONNECTS, (self.writer_disconnects() + 1) & 0xFFFFFFFF)
 
     def writer_disconnects(self) -> int:

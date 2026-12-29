@@ -154,3 +154,34 @@ def test_quick_restart_of_writer_drops_connection(running, scanner, measure):
         assert status()["forward_open_count"] == before + 1
     finally:
         again.stop()
+
+
+def test_one_write_of_another_client_keeps_connection(running):
+    before = status()["forward_open_count"]
+    m = Modbus(TIMEOUT_HOST)
+    m.write_coil(3, False)
+    m.close()
+    time.sleep(0.5)
+    after = status()
+    assert after["conn_state_label"] == "run"
+    assert after["forward_open_count"] == before
+
+
+def test_client_that_connects_for_each_write_lets_the_plc_connect(fresh, scanner):
+    stop = threading.Event()
+
+    def write():
+        while not stop.is_set():
+            m = Modbus(TIMEOUT_HOST)
+            m.clear_coils()
+            m.close()
+            time.sleep(0.05)
+
+    thread = threading.Thread(target=write, daemon=True)
+    thread.start()
+    try:
+        time.sleep(1.0)
+        scanner.forward_open("owner", rpi_ms=10).wait_input(lambda d: len(d) == 10, 1)
+    finally:
+        stop.set()
+        thread.join()

@@ -24,7 +24,7 @@ Adapter（C）とService（Python）はこのレイアウトに従う。オフ�
 | 172 | u32 | adapter_heartbeat（メインループごとに+1） | adapter |
 | 176 | u32 | service_heartbeat（100msごとに+1） | service |
 | 180 | u32 | input_writes（受け付けたModbusの書き込みごとに+1。最大の次は0） | service |
-| 184 | u32 | writer_disconnects（入力を書いたことのあるModbusの相手が切断するごとに+1。最大の次は0） | service |
+| 184 | u32 | writer_disconnects（入力を書き続けていたModbusの相手がいなくなるごとに+1。数える条件はREADME。最大の次は0） | service |
 
 補足：
 - offset 16と84の領域は64バイト確保。先頭のout_size／in_sizeバイトだけが有効。

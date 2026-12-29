@@ -33,6 +33,8 @@ READ_HOLDING_FC = 3
 READ_INPUT_REGISTERS_FC = 4
 WRITE_HOLDING_FC = 16
 REGISTER_BITS = 16
+STEADY_S = 0.1  # writes over at least this long: a client that keeps writing
+RECENT_S = 1.0  # a client that wrote within this time is still writing
 
 
 def bits_to_registers(bits: Sequence[bool]) -> list[int]:
@@ -88,22 +90,45 @@ class IoContext:
 
 
 class IoRequestHandler(ServerRequestHandler):
-    """One client. Reports when a client that had written the PLC inputs is gone."""
+    """One client. Reports when the client that keeps writing the PLC inputs is gone.
+
+    Not reported, because the PLC inputs are still being looked after:
+    - a client whose writes lasted less than STEADY_S: a tool, or a client that connects
+      anew for each write;
+    - a client that leaves while another one keeps writing;
+    - our own shutdown (a short service restart keeps the PLC connected).
+    """
 
     def __init__(self, server: ModbusTcpServer, state: IoState):
         super().__init__(server, server.trace_packet, server.trace_pdu, server.trace_connect)
         self._state = state
-        self._wrote = False
+        self._first_write: float | None = None
+        self._last_write = 0.0
+        self._reported = False
+
+    def _steady(self) -> bool:
+        return self._first_write is not None and self._last_write - self._first_write >= STEADY_S
+
+    def _another_writes(self) -> bool:
+        now = self.loop.time()
+        return any(c is not self and c._steady() and now - c._last_write < RECENT_S
+                   for c in self.server.active_connections.values())
 
     async def handle_request(self, pdu, addr=None) -> None:
         before = self._state.modbus_writes()
         await super().handle_request(pdu, addr)  # does not yield, so any new write is this client's
-        self._wrote = self._wrote or self._state.modbus_writes() != before
+        if self._state.modbus_writes() == before:
+            return
+        self._last_write = self.loop.time()
+        if self._first_write is None:
+            self._first_write = self._last_write
+        if self._reported:  # it arrived before the disconnect but was handled after it
+            self._state.count_writer_disconnect()
 
     def callback_disconnected(self, exc: Exception | None) -> None:
         super().callback_disconnected(exc)
-        if self._wrote:
-            self._wrote = False
+        if self._steady() and not self.server.is_closing and not self._another_writes():
+            self._reported = True
             self._state.count_writer_disconnect()
 
 

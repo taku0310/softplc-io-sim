@@ -7,8 +7,8 @@
  *
  * With a timeout set, the emulated Remote IO behaves as if it had no power
  * while nobody writes: no connection until writes have lasted
- * VRIO_LINK_SETTLE_MS, and none once they have stopped for timeout_ms or a
- * writer has disconnected.
+ * VRIO_LINK_SETTLE_MS, and none once they have stopped for timeout_ms or the
+ * writer has disconnected (the service decides which clients count).
  *
  * The wait keeps the first values of a starting simulator from the PLC: they
  * can be all 0 before its sensors report, which looks like an opened door. */

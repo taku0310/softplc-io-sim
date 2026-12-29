@@ -315,11 +315,18 @@ async def second_client(client):
     return c
 
 
+async def write_for(c, seconds):
+    """Write all inputs every 20 ms, like a running simulator."""
+    end = asyncio.get_running_loop().time() + seconds
+    while asyncio.get_running_loop().time() < end:
+        assert not (await c.write_registers(0, [0] * 5, device_id=1)).isError()
+        await asyncio.sleep(0.02)
+
+
 async def test_writer_disconnect_counted_once(env, client):
     _, shm, _ = env
     c = await second_client(client)
-    await c.write_registers(0, [0] * 5, device_id=1)
-    await c.write_registers(0, [0] * 5, device_id=1)
+    await write_for(c, 0.2)
     assert shm.writer_disconnects() == 0
     c.close()
     assert await wait_for(lambda: shm.writer_disconnects() == 1)
@@ -333,3 +340,71 @@ async def test_disconnect_without_accepted_write_not_counted(env, client):
     c.close()
     await asyncio.sleep(0.1)
     assert shm.writer_disconnects() == 0
+
+
+async def test_client_that_connects_for_each_write_not_counted(env, client):
+    _, shm, _ = env
+    for _ in range(3):
+        c = await second_client(client)
+        await c.write_registers(0, [0] * 5, device_id=1)
+        await c.write_coil(3, True, device_id=1)
+        c.close()
+    await asyncio.sleep(0.1)
+    assert shm.input_writes() == 6
+    assert shm.writer_disconnects() == 0
+
+
+async def test_old_writer_disconnect_not_counted_while_another_writes(env, client):
+    _, shm, _ = env
+    old = await second_client(client)
+    await write_for(old, 0.2)
+    await write_for(client, 0.2)
+    old.close()
+    await write_for(client, 0.1)
+    assert shm.writer_disconnects() == 0
+    client.close()
+    assert await wait_for(lambda: shm.writer_disconnects() == 1)
+
+
+async def test_single_write_of_another_client_does_not_hide_a_disconnect(env, client):
+    _, shm, _ = env
+    c = await second_client(client)
+    await write_for(c, 0.2)
+    await client.write_coil(3, True, device_id=1)
+    c.close()
+    assert await wait_for(lambda: shm.writer_disconnects() == 1)
+
+
+async def test_own_shutdown_not_counted(env):
+    """A service restart shorter than the timeout keeps the PLC connected."""
+    _, shm, state = env
+    server = build_server(state, "127.0.0.1", 0)
+    await server.serve_forever(background=True)
+    c = AsyncModbusTcpClient("127.0.0.1", port=server.transport.sockets[0].getsockname()[1])
+    await c.connect()
+    await write_for(c, 0.2)
+    await server.shutdown()
+    await asyncio.sleep(0.1)
+    c.close()
+    assert shm.writer_disconnects() == 0
+
+
+async def test_write_handled_after_the_disconnect_is_followed_by_another_count(env, client):
+    """pymodbus handles a request some loop turns after its arrival. The adapter must not take
+    such a write for the first one of the next simulator."""
+    _, shm, state = env
+    reader, writer = await asyncio.open_connection("127.0.0.1", client.comm_params.port)
+    frame = bytes.fromhex("0001 0000 0006 01 05 0003 ff00")
+    for _ in range(8):
+        writer.write(frame)
+        await reader.readexactly(12)
+        await asyncio.sleep(0.02)
+    events = []
+    count_write, count_disconnect = state.count_modbus_write, state.count_writer_disconnect
+    state.count_modbus_write = lambda: (events.append("write"), count_write())
+    state.count_writer_disconnect = lambda: (events.append("disconnect"), count_disconnect())
+    writer.write(frame)
+    writer.close()
+    assert await wait_for(lambda: "write" in events and "disconnect" in events)
+    await asyncio.sleep(0.05)
+    assert events[-1] == "disconnect", events
